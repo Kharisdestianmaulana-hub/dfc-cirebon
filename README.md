@@ -390,6 +390,7 @@ laravel/
 │   └── skrip/                             13 skrip uji fungsional dan keamanan
 ├── .env.example                           Contoh konfigurasi lingkungan, tanpa rahasia
 ├── AGENTS.md                              Aturan kontribusi: gaya kode dan cara menguji
+├── LICENSE                                Naskah lisensi tertutup proyek
 ├── artisan                                Titik masuk perintah artisan
 ├── composer.json                          Daftar dependensi PHP
 ├── pint.json                              Konfigurasi gaya penulisan Pint
@@ -901,3 +902,43 @@ Ringkasan ketentuan:
 | Mata Kuliah | Pemrograman Berorientasi Objek |
 | Institusi | Universitas Catur Insan Cendekia |
 | Tahun | 2026 |
+
+---
+
+## 14. Publikasi ke GitHub
+
+Repository publik hanya memuat hasil migrasi ke Laravel. Versi PHP native
+bukan bagian dari tugas semester ini dan masih memakai konfigurasi lingkungan
+internal kelompok, jadi folder `native/` tidak ikut diunggah.
+
+Cara menerbitkan ulang dari monorepo: susun komit yang pohonnya adalah isi
+folder `laravel/` diletakkan di akar, dengan induk komit terakhir di remote,
+sehingga push berjalan *fast-forward* dan riwayat penyusun lain tidak tertimpa.
+
+```bash
+# 1. Ambil kondisi remote tanpa mengubah apa pun.
+git fetch origin main:refs/tmp/remote-main
+
+# 2. Gerbang rahasia. Ketiga baris ini harus kosong hasilnya.
+git ls-tree -r --name-only HEAD:laravel | grep -E "^\.env$|\.sqlite$"
+git grep -nE "base64:[A-Za-z0-9+/=]{20,}" HEAD:laravel
+git grep -nE "^(APP_KEY|DB_PASSWORD|DFC_OWNER_USERNAME|DFC_OWNER_PASSWORD|DFC_NOTIF_WA_TOKEN)=\S" \
+    HEAD:laravel -- .env.example
+
+# 3. Susun komit rilis dari pohon folder laravel/ di atas ujung remote.
+POKOK=$(git rev-parse HEAD:laravel)
+RILIS=$(git commit-tree "$POKOK" -p "$(git rev-parse refs/tmp/remote-main)" \
+        -m "Isi pembaruan versi Laravel")
+
+# 4. Unggah. Branch lokal `main` di monorepo tidak tersentuh.
+git push origin "$RILIS:refs/heads/main"
+git update-ref -d refs/tmp/remote-main
+```
+
+Tiga baris pada langkah 2 hanya membuktikan bahwa tidak ada berkas lingkungan
+yang ikut terbawa. Satu pemeriksaan lain memang tidak bisa otomatis: bandingkan
+kata sandi demo pada Bagian 5 dengan sistem lama, karena nilai yang dulu dipakai
+sebagai contoh demo pernah menjadi kata sandi produksi sungguhan.
+
+Jangan memakai `--force`. Kalau remote sudah bergerak, ulangi langkah 1 supaya
+induk komitnya mengikuti.
