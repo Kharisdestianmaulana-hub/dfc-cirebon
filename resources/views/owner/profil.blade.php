@@ -17,5 +17,7 @@
         </form>
         </div>
     </div>
+
+    @include('partials.ganti-sandi', ['ruteGantiSandi' => 'owner.ganti_sandi'])
 </div>
 @endsection

@@ -15,6 +15,13 @@
 
                 <div class="card-body p-4">
 
+                    {{-- Pesan keberhasilan, misalnya setelah ganti kata sandi --}}
+                    @if (session('sukses'))
+                        <div class="alert alert-success text-center small py-2 mb-4" role="alert">
+                            {{ session('sukses') }}
+                        </div>
+                    @endif
+
                     {{-- Pesan kesalahan bila kredensial salah --}}
                     @if ($errors->any())
                         <div class="alert alert-danger text-center small py-2 mb-4" role="alert">

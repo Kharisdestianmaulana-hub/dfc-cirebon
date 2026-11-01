@@ -53,36 +53,52 @@
         </div>
 
         {{-- Daftar stok gudang, nilai awal langsung dari server --}}
-        @foreach ($daftarStok as $row)
-            @php $class = ($row->stok <= 10) ? 'habis' : ''; @endphp
+        @forelse ($daftarStok as $row)
             <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
                 <div>
                     <strong class="d-block" style="color:#333; font-size:15px;">
                         {{ $row->nama_barang }}
                     </strong>
-                    <small class="text-muted">{{ $row->satuan }}</small>
+                    <small class="text-muted">
+                        {{ $row->satuan }} &middot; {{ $row->kategori_tampil }}
+                        @unless ($row->milik_pusat)
+                            <span class="badge text-bg-warning">titipan saya</span>
+                        @endunless
+                    </small>
                 </div>
 
-                <div id="stok-{{ (int) $row->id }}" class="qty {{ $class }}">
+                <div id="stok-{{ (int) $row->id }}" class="qty {{ $row->kritis ? 'habis' : '' }}">
                     {{ number_format((int) $row->stok, 0, ',', '.') }}
                 </div>
             </div>
-        @endforeach
+        @empty
+            <div class="text-center text-muted py-4">
+                Belum ada barang gudang yang dapat Anda pantau.
+            </div>
+        @endforelse
 
         <a href="https://wa.me/{{ $waAdmin }}?text=Halo%20Admin%20Gudang,%20saya%20mitra%20mau%20restock%20barang..."
            class="btn btn-wa w-100 mt-4">
             Pesan Barang via WhatsApp
         </a>
 
-        <a href="{{ route('mitra.logout') }}" class="btn btn-outline-danger w-100 mt-2">
-            Keluar (Logout)
-        </a>
+        <form method="POST" action="{{ route('mitra.logout') }}" class="mt-2">
+            @csrf
+            <button type="submit" class="btn btn-outline-danger w-100">
+                Keluar (Logout)
+            </button>
+        </form>
     </div>
+</div>
+
+<div class="container py-3" style="max-width: 560px;">
+    @include('partials.ganti-sandi', ['ruteGantiSandi' => 'mitra.ganti_sandi'])
 </div>
 
 <script>
     // Alamat endpoint pemantauan stok, dipanggil berkala.
     const URL_CEK_STOK = "{{ route('mitra.cek_stok') }}";
+    const BATAS_KRITIS = {{ (int) $batasKritis }};
 
     /**
      * Mengambil stok terbaru lalu memperbarui angka pada halaman
@@ -128,7 +144,10 @@
         });
     }
 
-    setInterval(updateStok, 1000);
+    // Tarik sekali saat halaman dibuka supaya penanda status tidak menggantung
+    // pada tulisan "Menghubungkan..." sampai satu siklus penuh berakhir.
+    updateStok();
+    setInterval(updateStok, {{ (int) config('dfc.jeda_realtime_detik', 10) * 1000 }});
 </script>
 </body>
 </html>

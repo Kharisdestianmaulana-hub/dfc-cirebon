@@ -1,6 +1,9 @@
 <?php
 
-use App\Models\User;
+use App\Models\AdminGudang;
+use App\Models\AdminOutlet;
+use App\Models\AkunMitra;
+use App\Models\AkunOwner;
 
 return [
 
@@ -9,15 +12,16 @@ return [
     | Authentication Defaults
     |--------------------------------------------------------------------------
     |
-    | This option defines the default authentication "guard" and password
-    | reset "broker" for your application. You may change these values
-    | as required, but they're a perfect start for most applications.
+    | Guard bawaan diarahkan ke owner karena tidak ada satu pun halaman yang
+    | memakai akun users bawaan Laravel. Setiap peran memiliki guard sendiri
+    | supaya sesi kasir outlet tidak dapat membuka panel gudang, dan
+    | sebaliknya.
     |
     */
 
     'defaults' => [
-        'guard' => env('AUTH_GUARD', 'web'),
-        'passwords' => env('AUTH_PASSWORD_BROKER', 'users'),
+        'guard' => env('AUTH_GUARD', 'owner'),
+        'passwords' => env('AUTH_PASSWORD_BROKER', 'owner'),
     ],
 
     /*
@@ -38,9 +42,10 @@ return [
     */
 
     'guards' => [
-        'web' => [
+        // Guard pemilik aplikasi memakai tabel akun_owner.
+        'owner' => [
             'driver' => 'session',
-            'provider' => 'users',
+            'provider' => 'akun_owner',
         ],
 
         // Guard karyawan outlet (kasir) memakai tabel admin.
@@ -80,27 +85,28 @@ return [
     */
 
     'providers' => [
-        'users' => [
+        // Provider akun pemilik aplikasi.
+        'akun_owner' => [
             'driver' => 'eloquent',
-            'model' => env('AUTH_MODEL', User::class),
+            'model' => AkunOwner::class,
         ],
 
         // Provider akun karyawan outlet.
         'admin_outlet' => [
             'driver' => 'eloquent',
-            'model' => \App\Models\AdminOutlet::class,
+            'model' => AdminOutlet::class,
         ],
 
         // Provider akun admin gudang pusat.
         'admin_gudang' => [
             'driver' => 'eloquent',
-            'model' => \App\Models\AdminGudang::class,
+            'model' => AdminGudang::class,
         ],
 
         // Provider akun mitra.
         'akun_mitra' => [
             'driver' => 'eloquent',
-            'model' => \App\Models\AkunMitra::class,
+            'model' => AkunMitra::class,
         ],
     ],
 
@@ -109,28 +115,15 @@ return [
     | Resetting Passwords
     |--------------------------------------------------------------------------
     |
-    | These configuration options specify the behavior of Laravel's password
-    | reset functionality, including the table utilized for token storage
-    | and the user provider that is invoked to actually retrieve users.
-    |
-    | The expiry time is the number of minutes that each reset token will be
-    | considered valid. This security feature keeps tokens short-lived so
-    | they have less time to be guessed. You may change this as needed.
-    |
-    | The throttle setting is the number of seconds a user must wait before
-    | generating more password reset tokens. This prevents the user from
-    | quickly generating a very large amount of password reset tokens.
+    | Aplikasi ini sengaja tidak menyediakan alur lupa sandi. Nomor telepon
+    | konsumen dan karyawan tidak dapat diverifikasi sebagai bukti kepemilikan
+    | akun, sehingga pemulihan sandi dilakukan manual oleh owner setelah
+    | identitas peminta dipastikan. Kolom token reset ikut dihapus bersama
+    | tabel users bawaan Laravel.
     |
     */
 
-    'passwords' => [
-        'users' => [
-            'provider' => 'users',
-            'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
-            'expire' => 60,
-            'throttle' => 60,
-        ],
-    ],
+    'passwords' => [],
 
     /*
     |--------------------------------------------------------------------------

@@ -7,6 +7,9 @@
  *   2. Isi kolom username dan password, lalu kirim formulir.
  *   3. Tunggu pengalihan selesai, lalu simpan tangkapan layar panel.
  *
+ * Entri bertanda `tanpaLogin` dipakai untuk halaman publik yang isinya baru
+ * muncul setelah kueri ikut dikirim, misalnya riwayat pelacakan pesanan.
+ *
  * Hanya dipakai untuk keperluan dokumentasi.
  */
 
@@ -26,7 +29,7 @@ const PANEL = [
 		login: '/gudang/login',
 		tujuan: '/gudang',
 		username: 'Gudang',
-		password: 'gudang123',
+		password: 'GudangDemo2026',
 	},
 	{
 		berkas: '13-panel-outlet',
@@ -46,10 +49,23 @@ const PANEL = [
 		berkas: '15-panel-owner',
 		login: '/owner/login',
 		tujuan: '/owner/dashboard',
-		username: 'bigboss',
-		password: 'dfcjayaterus',
+		// Kunci owner tidak ditulis di sini. Ambil dari .env lewat variabel
+		// lingkungan saat skrip dijalankan:
+		//   DFC_OWNER_USERNAME=nama_akun DFC_OWNER_PASSWORD=kunci node ambil-panel-login.cjs
+		username: process.env.DFC_OWNER_USERNAME || '',
+		password: process.env.DFC_OWNER_PASSWORD || '',
 		kolomUser: 'user',
 		kolomPass: 'pass',
+	},
+	{
+		berkas: '07-tracking-riwayat',
+		tujuan: '/tracking/riwayat?no_hp=081200000001&cari=1',
+		tanpaLogin: true,
+	},
+	{
+		berkas: '16-tracking-detail',
+		tujuan: '/tracking/detail?id=DFC-240726-E958&phone_key=081200000001',
+		tanpaLogin: true,
 	},
 ];
 
@@ -122,6 +138,29 @@ async function evaluasi(klien, sesiId, ekspresi) {
 	return result.value;
 }
 
+/**
+ * Menyingkirkan preloader.
+ *
+ * Chrome mode tanpa antarmuka tidak selalu memicu peristiwa `load`,
+ * padahal tampilan publik menyembunyikan preloader 1,5 detik sesudahnya.
+ * Tanpa langkah ini halaman hanya terpotret sebagai logo berputar.
+ */
+async function singkirkanPreloader(klien, sesiId) {
+	await evaluasi(klien, sesiId, `
+		(function () {
+			sessionStorage.setItem('sudah_mampir', 'ya');
+			document.documentElement.style.overflow = 'auto';
+			if (document.body) {
+				document.body.style.overflow = 'auto';
+				document.body.style.opacity = '1';
+			}
+			const loader = document.getElementById('preloader') || document.querySelector('.preloader');
+			if (loader) loader.remove();
+			return document.readyState;
+		})()
+	`);
+}
+
 async function utama() {
 	mkdirSync(KELUARAN, { recursive: true });
 	const profil = mkdtempSync(join(tmpdir(), 'chrome-panel2-'));
@@ -155,6 +194,23 @@ async function utama() {
 		let jumlah = 0;
 
 		for (const panel of PANEL) {
+			if (panel.tanpaLogin) {
+				await klien.kirim('Page.navigate', { url: BASIS + panel.tujuan }, sessionId);
+				await jeda(3000);
+				await singkirkanPreloader(klien, sessionId);
+				await jeda(500);
+				await simpanTangkapan(panel);
+				jumlah++;
+				continue;
+			}
+
+			// Panel yang kunci akunnya tidak dikirim lewat lingkungan dilewati
+			// supaya tidak ada kredensial yang tertulis di dalam repository.
+			if (!panel.username || !panel.password) {
+				console.log(`lewati ${panel.berkas}: kredensial tidak diisi lewat variabel lingkungan`);
+				continue;
+			}
+
 			// 1. Buka halaman login.
 			await klien.kirim('Page.navigate', { url: BASIS + panel.login }, sessionId);
 			await jeda(2500);
@@ -186,24 +242,20 @@ async function utama() {
 			// 3. Tunggu pengalihan selesai.
 			await jeda(4000);
 
-			const urlSekarang = await evaluasi(klien, sessionId, 'location.pathname');
-
-			// Pastikan preloader tersembunyi.
-			await evaluasi(klien, sessionId,
-				'document.documentElement.style.overflow="auto";document.body&&(document.body.style.overflow="auto",document.body.style.opacity="1");const l=document.querySelector(".preloader");l&&l.remove();'
-			);
-			await jeda(700);
-
 			// 4. Simpan tangkapan layar.
+			await simpanTangkapan(panel);
+			jumlah++;
+		}
+
+		async function simpanTangkapan(panel) {
+			const urlSekarang = await evaluasi(klien, sessionId, 'location.pathname');
 			const { data } = await klien.kirim('Page.captureScreenshot', {
 				format: 'png',
 				captureBeyondViewport: true,
 			}, sessionId);
-
-			writeFileSync(join(KELUARAN, panel.berkas + '.png'), Buffer.from(data, 'base64'));
-			const ukuran = Buffer.from(data, 'base64').length;
-			console.log(`${panel.berkas}.png  <- ${urlSekarang} (${ukuran} bita)`);
-			jumlah++;
+			const buffer = Buffer.from(data, 'base64');
+			writeFileSync(join(KELUARAN, panel.berkas + '.png'), buffer);
+			console.log(`${panel.berkas}.png  <- ${urlSekarang} (${buffer.length} bita)`);
 		}
 
 		klien.tutup();

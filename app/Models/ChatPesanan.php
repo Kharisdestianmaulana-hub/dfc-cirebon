@@ -64,33 +64,40 @@ class ChatPesanan extends Model
     }
 
     /**
-     * Accessor isi pesan yang sudah dibersihkan untuk ditampilkan di halaman.
-     *
-     * Sebagian pesan dibuat otomatis oleh sistem dan memuat HTML ringan,
-     * misalnya rincian pesanan dan tautan bukti pembayaran. Accessor ini
-     * mempertahankan tag aman saja, lalu membuang atribut penanganan peristiwa
-     * dan skema URL berbahaya agar halaman tetap aman.
-     */
-    public function getPesanAmanAttribute(): string
-    {
-        $tagDiizinkan = '<b><strong><i><em><u><br><p><span><img>';
-
-        $teks = strip_tags((string) $this->pesan, $tagDiizinkan);
-
-        // Buang atribut seperti onerror, onclick, dan sejenisnya.
-        $teks = preg_replace('/\son\w+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $teks);
-
-        // Buang skema URL yang dapat menjalankan kode.
-        $teks = preg_replace('/\s*javascript\s*:/i', '', $teks);
-
-        return $teks;
-    }
-
-    /**
      * Accessor penanda apakah pesan berasal dari konsumen.
      */
     public function getDariKonsumenAttribute(): bool
     {
         return $this->pengirim === 'konsumen';
+    }
+
+    /**
+     * Isi pesan yang aman ditampilkan sebagai HTML.
+     *
+     * Chat peninggalan sistem lama menyimpan markup di dalam kolom pesan,
+     * sementara native mencetaknya apa adanya. Cara begitu membuat satu
+     * konsumen iseng mampu menyisipkan skrip ke panel pedagang. Di sini
+     * seluruh isi dibersihkan lebih dulu, lalu hanya tiga bentuk yang
+     * dihidupkan kembali: ganti baris, teks tebal, dan gambar bukti bayar
+     * beralamat http(s). Atribut apa pun pada tag gambar, termasuk onclick,
+     * dibuang karena tag-nya disusun ulang dari nol.
+     */
+    public function getPesanAmanAttribute(): string
+    {
+        $pesan = e((string) $this->pesan);
+
+        $pesan = preg_replace('/&lt;br\s*\/?&gt;/i', '<br>', $pesan);
+        $pesan = preg_replace_callback(
+            '/&lt;\/?(?:b|strong)&gt;/i',
+            fn (array $cocok): string => str_contains($cocok[0], '/') ? '</strong>' : '<strong>',
+            $pesan
+        );
+        $pesan = preg_replace(
+            '/&lt;img\b.*?src=&#039;(https?:\/\/[^&]+)&#039;.*?&gt;/is',
+            '<img src="$1" class="chat-img-zoomable" loading="lazy" alt="Bukti pembayaran">',
+            $pesan
+        );
+
+        return $pesan;
     }
 }

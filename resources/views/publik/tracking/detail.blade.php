@@ -18,11 +18,16 @@
     <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 
-    {{-- Halaman menyegarkan diri selama pesanan belum selesai. Penyegaran
-         dijeda otomatis bila konsumen sedang menulis pesan chat. --}}
+    {{-- Selama pesanan belum selesai, halaman memeriksa status dan balasan baru
+         tiap beberapa detik lalu menawarkannya sebagai tombol, bukan muat ulang. --}}
     @if ($status != 'Selesai')
     <script>
-        window.jedaSegarkan = 5000;
+        window.jedaCek = {{ max(5, (int) config('dfc.jeda_realtime_detik', 10)) * 1000 }};
+        window.alamatCek = @json(route('tracking.status_baru'));
+        window.nomorPesanan = @json($orderId);
+        window.kunciNomor = @json($phoneKey);
+        window.statusTampil = @json($status);
+        window.pesanTerakhir = {{ (int) $percakapan->max('id') }};
     </script>
     @endif
 
@@ -149,7 +154,7 @@
                         }
                     @endphp
 
-                    <div class="chat-bubble {{ $kelas }}">
+                    <div class="chat-bubble {{ $kelas }}" style="white-space: pre-line;">
                         {!! $pesan->pesan_aman !!}
                         <span class="waktu">
                             @if ($pesan->pengirim === 'outlet')
@@ -178,7 +183,7 @@
         </div>
 
         @if ($status == 'Selesai')
-            <a href="{{ route('pesanan.struk', ['id' => $orderId]) }}" target="_blank" style="display: block; width: 100%; text-align: center; background: #333; color: white; padding: 15px; border-radius: 8px; font-weight: bold; text-decoration: none; margin-top: 15px; font-size: 16px; transition: 0.2s;">
+            <a href="{{ route('pesanan.struk', ['orderId' => $orderId, 'phone_key' => $phoneKey]) }}" target="_blank" style="display: block; width: 100%; text-align: center; background: #333; color: white; padding: 15px; border-radius: 8px; font-weight: bold; text-decoration: none; margin-top: 15px; font-size: 16px; transition: 0.2s;">
                 <i class="fa-solid fa-receipt"></i> Cetak Struk Pembelian
             </a>
         @endif
@@ -205,17 +210,50 @@
                 daftar.scrollTop = daftar.scrollHeight;
             }
 
-            // Segarkan halaman secara berkala, tetapi tunda bila konsumen
-            // sedang mengetik pesan agar tulisannya tidak hilang.
-            if (window.jedaSegarkan) {
-                setInterval(function () {
-                    var kolom = document.getElementById('pesanKonsumen');
-                    if (kolom && (document.activeElement === kolom || kolom.value.trim() !== '')) {
-                        return;
-                    }
-                    window.location.reload();
-                }, window.jedaSegarkan);
+            if (! window.jedaCek) {
+                return;
             }
+
+            var pil = document.createElement('button');
+            pil.type = 'button';
+            pil.style.cssText = 'position:fixed;right:16px;bottom:16px;background:#fd020f;color:#fff;'
+                + 'border:none;padding:14px 18px;border-radius:30px;font-weight:bold;cursor:pointer;'
+                + 'box-shadow:0 6px 18px rgba(0,0,0,.25);display:none;z-index:200;';
+            pil.addEventListener('click', function () { window.location.reload(); });
+            document.body.appendChild(pil);
+
+            function periksaStatus() {
+                var alamat = window.alamatCek
+                    + '?id=' + encodeURIComponent(window.nomorPesanan)
+                    + '&phone_key=' + encodeURIComponent(window.kunciNomor)
+                    + '&pesan=' + window.pesanTerakhir;
+
+                fetch(alamat, { headers: { 'Accept': 'application/json' } })
+                    .then(function (jawaban) { return jawaban.ok ? jawaban.json() : null; })
+                    .then(function (data) {
+                        if (!data) {
+                            return;
+                        }
+
+                        var kabar = [];
+                        if (data.status !== window.statusTampil) kabar.push('Status berubah: ' + data.status);
+                        if (data.lunas) kabar.push('Pembayaran dinyatakan lunas');
+                        if (data.balasan_baru > 0) kabar.push(data.balasan_baru + ' balasan baru');
+
+                        if (kabar.length === 0) {
+                            return;
+                        }
+
+                        pil.textContent = kabar.join(' \u00b7 ') + ' \u2014 muat halaman';
+                        pil.style.display = 'block';
+                    })
+                    .catch(function () {
+                        // Jaringan sedang macet. Diperiksa lagi pada jeda berikutnya.
+                    });
+            }
+
+            setInterval(periksaStatus, window.jedaCek);
+            periksaStatus();
         })();
     </script>
 

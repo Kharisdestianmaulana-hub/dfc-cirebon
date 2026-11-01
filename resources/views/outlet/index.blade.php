@@ -204,9 +204,12 @@
             <a href="{{ route('outlet.laporan') }}" style="background: white; color: #ff0000; font-weight:bold; text-decoration:none; display:flex; align-items:center; gap:5px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); padding: 8px 12px; border-radius: 8px;">
                 <i class="ph-bold ph-file-text"></i> <span class="hide-mobile">Laporan</span>
             </a>
-            <a href="{{ route('outlet.logout') }}" style="background: transparent; color: white; font-weight:bold; border:1px solid white; text-decoration:none; display:flex; align-items:center; gap:5px; padding: 8px 12px; border-radius: 8px;">
-                <i class="ph-bold ph-sign-out"></i> <span class="hide-mobile">Keluar</span>
-            </a>
+            <form method="POST" action="{{ route('outlet.logout') }}" style="display:inline;">
+                @csrf
+                <button type="submit" style="background: transparent; color: white; font-weight:bold; border:1px solid white; cursor:pointer; display:flex; align-items:center; gap:5px; padding: 8px 12px; border-radius: 8px;">
+                    <i class="ph-bold ph-sign-out"></i> <span class="hide-mobile">Keluar</span>
+                </button>
+            </form>
         </nav>
       </div>
     </header>
@@ -246,13 +249,7 @@
                     @php
                         // Stok dikirim controller melalui properti stok_outlet.
                         $stokTampil = $row->stok_outlet;
-                        $namaFileSaja = basename((string) $row->gambar);
-
-                        if (! empty($namaFileSaja)) {
-                            $imgSrc = asset('assets/img/' . $namaFileSaja);
-                        } else {
-                            $imgSrc = 'https://via.placeholder.com/300?text=No+Image';
-                        }
+                        $imgSrc = $row->url_gambar ?? 'https://via.placeholder.com/300?text=No+Image';
                     @endphp
                 <div class="menu-card">
                     <img src="{{ $imgSrc }}" class="menu-img" onerror="this.src='https://via.placeholder.com/150?text=Error';">
@@ -345,22 +342,17 @@
         <form method="POST" action="{{ route('outlet.request_stok') }}">
             @csrf
             <div class="form-group">
-                <label>Nama Bahan Baku</label>
-                <input type="text" name="nama_barang" placeholder="Cth: Tepung Bumbu / Ayam" required autocomplete="off">
+                <label>Bahan Baku dari Gudang Pusat</label>
+                <select name="stok_gudang_id" required>
+                    <option value="" disabled selected>Pilih bahan baku</option>
+                    @foreach ($barangGudang as $barang)
+                        <option value="{{ $barang->id }}">{{ $barang->nama_barang }} — tersedia {{ number_format($barang->stok) }} {{ $barang->satuan }}</option>
+                    @endforeach
+                </select>
             </div>
             <div class="form-group">
                 <label>Jumlah</label>
                 <input type="number" name="jumlah" value="1" min="1" required>
-            </div>
-            <div class="form-group">
-                <label>Satuan</label>
-                <select name="satuan" required>
-                    <option value="Pcs">Pcs</option>
-                    <option value="Kg">Kg</option>
-                    <option value="Liter">Liter</option>
-                    <option value="Dus">Dus</option>
-                    <option value="Pack">Pack</option>
-                </select>
             </div>
             <button type="submit" name="kirim_request" class="btn-kirim-req"><i class="ph-bold ph-paper-plane-right"></i> KIRIM PERMINTAAN</button>
         </form>
@@ -375,6 +367,8 @@
         </div>
 
     </div>
+
+    @include('partials.ganti-sandi', ['ruteGantiSandi' => 'outlet.ganti_sandi'])
 
     {{-- Notifikasi sukses memakai SweetAlert2 --}}
     @if (session('sukses'))
@@ -421,7 +415,7 @@
             document.body.style.overflow = "";
         }
 
-        // Muat riwayat request terbaru, lalu ulangi setiap 3 detik.
+        // Muat riwayat request terbaru, lalu ulangi mengikuti jeda realtime.
         function loadHistoryRequest() {
             var xhr = new XMLHttpRequest();
             xhr.open('GET', '{{ route('outlet.riwayat_request') }}', true);
@@ -434,7 +428,7 @@
         }
 
         loadHistoryRequest();
-        setInterval(loadHistoryRequest, 3000);
+        setInterval(loadHistoryRequest, {{ (int) config('dfc.jeda_realtime_detik', 10) * 1000 }});
     </script>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Model RequestStok.
@@ -27,7 +28,9 @@ class RequestStok extends Model
      */
     protected $fillable = [
         'nama_outlet',
+        'kode_outlet',
         'nama_barang',
+        'stok_gudang_id',
         'jumlah',
         'satuan',
         'status',
@@ -45,17 +48,42 @@ class RequestStok extends Model
     ];
 
     /**
+     * Nilai status permintaan yang sah.
+     */
+    public const STATUS_MENUNGGU = 'Pending';
+
+    public const STATUS_DISETUJUI = 'Disetujui';
+
+    public const STATUS_DITOLAK = 'Ditolak';
+
+    /**
      * Daftar status permintaan yang sah.
      *
      * @var array<int, string>
      */
-    public const STATUS = ['Pending', 'Disetujui', 'Ditolak'];
+    public const STATUS = [self::STATUS_MENUNGGU, self::STATUS_DISETUJUI, self::STATUS_DITOLAK];
 
     /**
      * Scope untuk permintaan yang masih menunggu keputusan owner.
      */
     public function scopePending($query)
     {
-        return $query->where('status', 'Pending');
+        return $query->where('status', self::STATUS_MENUNGGU);
+    }
+
+    /**
+     * Penanda bahwa permintaan belum pernah diputus owner.
+     */
+    public function getMasihMenungguAttribute(): bool
+    {
+        return $this->status === self::STATUS_MENUNGGU;
+    }
+
+    /**
+     * Relasi ke baris master stok gudang yang diminta.
+     */
+    public function barangGudang(): BelongsTo
+    {
+        return $this->belongsTo(StokGudang::class, 'stok_gudang_id');
     }
 }

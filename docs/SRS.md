@@ -107,7 +107,7 @@ pemisahan wilayah akses berdasarkan middleware.
 ### 2.4 Asumsi dan Ketergantungan
 
 1. Peladen web telah terpasang PHP 8.4 atau lebih baru beserta Composer.
-2. Basis data MySQL telah tersedia dan dapat diakses.
+2. Basis data MariaDB atau MySQL telah tersedia dan dapat diakses.
 3. Aplikasi mengandalkan jaringan CDN untuk pustaka antarmuka.
 4. Nomor WhatsApp admin bersifat tetap dan diatur pada berkas konfigurasi.
 
@@ -209,6 +209,38 @@ penelusuran terhadap implementasi.
 | KF-MTR-02 | Sistem menampilkan kondisi stok gudang secara waktu nyata | Mitra | `MitraController@index` |
 | KF-MTR-03 | Sistem menyediakan titik akhir data stok untuk pembaruan berkala | Mitra | `MitraController@cekStok` |
 
+### 3.8 Modul Pembayaran
+
+Kebutuhan ini tidak terdapat pada versi native dan ditambahkan selama
+migrasi agar konsumen dapat membayar tanpa harus menghubungi pedagang.
+
+| Kode | Kebutuhan | Aktor | Implementasi |
+|------|-----------|-------|--------------|
+| KF-BYR-01 | Sistem menampilkan kode QRIS milik outlet yang benar-benar dipesani | Konsumen | `PesananController@qris` |
+| KF-BYR-02 | Sistem menerima pengakuan pembayaran manual dari konsumen | Konsumen | `PesananController@konfirmasiBayar` |
+| KF-BYR-03 | Sistem memverifikasi pembayaran melalui gerbang Midtrans bila kuncinya diisi | Sistem | `PembayaranController@webhook` |
+| KF-BYR-04 | Sistem menolak notifikasi gerbang yang tanda tangannya tidak cocok | Sistem | `LayananPembayaran@terimaWebhook` |
+| KF-BYR-05 | Karyawan atau owner dapat menyetujui penolakan pembayaran manual | Outlet, Owner | `OutletController@verifikasiBayar`, `OwnerController@verifikasiBayar` |
+| KF-BYR-06 | Sistem mencatat setiap transaksi pembayaran pada tabel tersendiri | Sistem | model `TransaksiPembayaran` |
+| KF-BYR-07 | Sistem membandingkan catatan internal dengan mutasi gerbang secara terjadwal | Sistem | `pembayaran:rekonsiliasi` |
+
+### 3.9 Modul Notifikasi Pedagang
+
+| Kode | Kebutuhan | Aktor | Implementasi |
+|------|-----------|-------|--------------|
+| KF-NTF-01 | Sistem mencatat pemberitahuan pesanan baru ke kotak keluar | Sistem | `LayananNotifikasi` |
+| KF-NTF-02 | Sistem dapat mengirim pemberitahuan melalui gerbang WhatsApp yang dapat disetel | Sistem | `DFC_NOTIF_MODE` dan `DFC_NOTIF_WA_URL` |
+| KF-NTF-03 | Sistem mengirim rekap penjualan harian setelah jam tutup | Sistem | `notifikasi:bot` |
+| KF-NTF-04 | Sistem menyediakan tautan pesan cepat ke nomor admin yang dapat diatur owner | Konsumen | `config('dfc.wa_admin')`, kolom `nomor_wa` |
+
+### 3.10 Modul Pemantauan Langsung
+
+| Kode | Kebutuhan | Aktor | Implementasi |
+|------|-----------|-------|--------------|
+| KF-RTL-01 | Panel outlet mengetahui pesanan dan pesan baru tanpa memuat ulang halaman | Outlet | `outlet.pesanan_masuk.baru` |
+| KF-RTL-02 | Halaman pelacakan mengetahui perubahan status tanpa memuat ulang halaman | Konsumen | `tracking.status_baru` |
+| KF-RTL-03 | Selang pengambilan data dapat diatur tanpa mengubah kode | Pengembang | `DFC_REALTIME_DETIK` |
+
 ---
 
 ## 4. Kebutuhan Non-Fungsional
@@ -228,6 +260,15 @@ penelusuran terhadap implementasi.
 | KNF-11 | Portabilitas | Aplikasi dapat berjalan pada lingkungan Linux maupun Windows |
 | KNF-12 | Reliabilitas | Operasi pengubah stok dijalankan dalam transaksi basis data |
 | KNF-13 | Keterlacakan | Setiap perubahan stok dan aktivitas penting tercatat di log |
+| KNF-14 | Keamanan | Percobaan login, penggantian kata sandi, dan pengajuan kemitraan dibatasi laju per alamat dan per akun |
+| KNF-15 | Keamanan | Query dibangun Eloquent dan pengikatan parameter, tanpa penyusunan SQL dari teks masukan |
+| KNF-16 | Keamanan | Keluaran yang berasal dari basis data disaring sebelum dicetak, termasuk isi pesan chat |
+| KNF-17 | Keamanan | Kepemilikan pesanan dibuktikan dengan perbandingan waktu konstan agar status milik orang lain tidak bocor |
+| KNF-18 | Keamanan | Ekspor teks menahan injeksi formula pada baris pertama sel |
+| KNF-19 | Keamanan | Unggahan gambar disaring tipe isi, ekstensi, dan ukurannya |
+| KNF-20 | Keamanan | Seluruh respons membawa kepala keamanan HTTP dan wilayah panel membawa kepala penanda privat |
+| KNF-21 | Keterlacakan | Log audit disusun berantai sidik jari sehingga perubahan riwayat dapat dideteksi |
+| KNF-22 | Keamanan | Penggantian kata sandi menutup seluruh sesi akun yang bersangkutan |
 
 ---
 
@@ -235,10 +276,10 @@ penelusuran terhadap implementasi.
 
 ### 5.1 Daftar Tabel
 
-Sistem memiliki 26 tabel. Tujuh belas tabel merupakan tabel aplikasi,
-sedangkan sembilan tabel sisanya adalah tabel bawaan Laravel untuk
-keperluan teknis (users, password_reset_tokens, sessions, cache,
-cache_locks, jobs, job_batches, failed_jobs, migrations).
+Sistem memiliki 27 tabel. Dua puluh tabel merupakan tabel aplikasi,
+sedangkan tujuh tabel sisanya adalah tabel bawaan Laravel untuk keperluan
+teknis (sessions, cache, cache_locks, jobs, job_batches, failed_jobs,
+migrations).
 
 | No | Nama Tabel | Fungsi | Kunci Utama | Kunci Unik |
 |----|-----------|--------|-------------|-----------|
@@ -259,6 +300,9 @@ cache_locks, jobs, job_batches, failed_jobs, migrations).
 | 15 | akun_mitra | Akun login portal mitra | id | username |
 | 16 | profil_perusahaan | Sejarah, visi, dan misi perusahaan | id | - |
 | 17 | chat_pesanan | Percakapan pesanan konsumen dan outlet | id | - |
+| 18 | akun_owner | Akun login panel pemilik beserta sidik masuk terakhir | id | username |
+| 19 | transaksi_pembayaran | Catatan tiap usaha pembayaran, manual maupun gerbang | id | - |
+| 20 | notifikasi_keluar | Kotak keluar pemberitahuan ke pedagang | id | - |
 
 ### 5.2 Normalisasi Struktur Stok
 
@@ -312,44 +356,56 @@ Alur permintaan berjalan sebagai berikut:
 
 | Wilayah | Middleware | Guard | Jumlah Route |
 |---------|-----------|-------|--------------|
-| Publik | - | - | 18 |
-| Gudang | jaga.gudang | gudang | 6 |
-| Outlet | jaga.outlet | outlet | 14 |
-| Mitra | jaga.mitra | mitra | 5 |
-| Owner | jaga.owner | penanda sesi | 35 |
+| Publik | - | - | 19 |
+| Gudang | jaga.gudang | gudang | 7 |
+| Outlet | jaga.outlet | outlet | 17 |
+| Mitra | jaga.mitra | mitra | 6 |
+| Owner | jaga.owner | owner | 39 |
 
-Total terdapat 78 route bernama.
+Total terdapat 88 route aplikasi. Dua route penyimpanan bawaan Laravel dan
+satu jalur diagnostik `/up` membuat `php artisan route:list` menampilkan
+91 baris.
 
 ### 6.3 Struktur Direktori
 
 ```
-laravel-dfc/
+laravel/
 ├── app/
+│   ├── Console/Commands/      4 perintah terjadwal
 │   ├── Http/
-│   │   ├── Controllers/      11 controller
-│   │   └── Middleware/       4 middleware penjaga
-│   ├── Models/               17 model Eloquent
-│   └── Support/              kelas bantuan
+│   │   ├── Controllers/       13 controller
+│   │   └── Middleware/        4 penjaga wilayah + penanda keamanan
+│   ├── Models/                20 model Eloquent
+│   ├── Services/              4 kelas layanan
+│   └── Support/               kelas bantuan
 ├── config/
-│   ├── auth.php              4 guard, 4 provider
-│   └── dfc.php               konfigurasi khusus aplikasi
+│   ├── auth.php               4 guard, 4 provider
+│   └── dfc.php                pembayaran, notifikasi, realtime, batas aplikasi
 ├── database/
-│   ├── migrations/           21 migrasi
-│   ├── seeders/              seeder data asli DFC Cirebon
+│   ├── migrations/            32 migrasi
+│   ├── seeders/               3 seeder data asli dan akun owner
 │   └── schema_reference_native.sql
 ├── docs/
-│   ├── SRS.md
-│   ├── ERD.md
-│   ├── diagram/              5 berkas draw.io
-│   └── screenshot/           tangkapan layar dan logo
+│   ├── SRS.md, ERD.md, UJI-KEAMANAN.md
+│   ├── PERUBAHAN-DARI-NATIVE.md, PANDUAN-DEMO.md
+│   ├── diagram/               5 berkas draw.io
+│   ├── screenshot/            tangkapan layar, logo, skrip pengambil
+│   └── bukti/                 citra hasil uji
 ├── resources/views/
-│   ├── layouts/              5 layout induk
-│   ├── publik/               11 tampilan
-│   ├── gudang/               3 tampilan
-│   ├── outlet/               5 tampilan
-│   ├── mitra/                2 tampilan
-│   └── owner/                16 tampilan
-└── routes/web.php            78 route bernama
+│   ├── layouts/               5 layout induk
+│   ├── publik/                11 tampilan
+│   ├── gudang/                3 tampilan
+│   ├── outlet/                5 tampilan
+│   ├── mitra/                 2 tampilan
+│   ├── owner/                 16 tampilan
+│   ├── partials/              bagian bersama
+│   └── errors/                4 halaman galat dan kerangkanya
+├── routes/
+│   ├── web.php                88 route aplikasi
+│   └── console.php            jadwal rekonsiliasi, rekap, audit
+└── tests/
+    ├── Feature/, Unit/        uji PHPUnit
+    └── skrip/                 13 skrip uji fungsional, keamanan, dan cakupan
 ```
 
 ---
@@ -462,6 +518,17 @@ implementasi pada controller dan tampilan yang sesuai.
 | KF-GDG-02 | GudangController@index | gudang/index |
 | KF-GDG-05 | GudangController@riwayat | gudang/riwayat |
 | KF-MTR-02 | MitraController@index | mitra/index |
+| KF-BYR-01 | PesananController@qris | publik/pesanan/qris |
+| KF-BYR-02 | PesananController@konfirmasiBayar | - |
+| KF-BYR-03, KF-BYR-04 | PembayaranController@webhook | - |
+| KF-BYR-05 | OutletController@verifikasiBayar, OwnerController@verifikasiBayar | outlet/pesanan_masuk |
+| KF-BYR-07 | `pembayaran:rekonsiliasi` | - |
+| KF-NTF-01, KF-NTF-02 | LayananNotifikasi | - |
+| KF-NTF-03 | `notifikasi:bot` | - |
+| KF-NTF-04 | config/dfc.php lewat layout publik | publik/tracking/detail |
+| KF-RTL-01 | OutletController@pesananMasukBaru | - |
+| KF-RTL-02 | TrackingController@statusBaru | - |
+| Ganti kata sandi (KNF-22) | GantiSandiController@owner, @outlet, @gudang, @mitra | partials/ganti-sandi |
 
 ---
 
@@ -486,28 +553,43 @@ Penjelasan rinci ERD beserta rujukan tabelnya tersedia pada dokumen
 
 ## 10. Hasil Verifikasi
 
-Seluruh kebutuhan fungsional telah diuji melalui empat skrip pengujian
-otomatis yang disertakan bersama kode sumber. Pengujian dijalankan
-terhadap basis data MySQL yang sudah berisi data asli DFC Cirebon.
+Seluruh kebutuhan fungsional telah diuji melalui skrip pengujian otomatis
+yang disertakan bersama kode sumber. Pengujian dijalankan terhadap basis
+data MariaDB `dfc_db` yang sudah berisi data asli DFC Cirebon, jadi yang
+diuji adalah kondisi sungguhan.
 
 | Skrip | Cakupan | Hasil |
 |-------|---------|-------|
-| uji_paritas.php | 33 route GET pada kelima wilayah | 33 lolos, 0 gagal |
-| uji_login.php | 25 pemeriksaan autentikasi keempat wilayah | 25 lolos, 0 gagal |
-| uji_fungsional.php | 15 pemeriksaan alur tulis data | 15 lolos, 0 gagal |
-| uji_chat.php | 17 pemeriksaan fitur chat pesanan | 17 lolos, 0 gagal |
+| `tests/skrip/uji_paritas.php` | 33 route GET pada kelima wilayah | 33 lolos, 0 masalah |
+| `tests/skrip/uji_login.php` | Autentikasi keempat wilayah dan penjagaan lintas wilayah | 47 lolos, 0 masalah |
+| `tests/skrip/uji_fungsional.php` | Alur tulis data inti | 26 lolos, 0 masalah |
+| `tests/skrip/uji_chat.php` | Percakapan konsumen dan outlet | 22 lolos, 0 masalah |
+| `tests/skrip/uji-keamanan.php` | Injeksi SQL, XSS, CSRF, pembatasan laju, kebocoran informasi, penyaringan unggahan | 109 lolos, 0 masalah |
+| `tests/skrip/uji-pembayaran.php` | QRIS manual, webhook Midtrans, rekonsiliasi, notifikasi | 75 lolos, 0 masalah |
+| `tests/skrip/uji-laporan.php` | Analitik owner dan ekspor CSV aman | 24 lolos, 0 masalah |
+| `tests/skrip/uji-sandi.php` | Ganti kata sandi keempat panel | 35 lolos, 0 masalah |
+| `tests/skrip/uji-unggah-gambar.php` | Penolakan berkas bukan gambar dan ekstensi ganda | 16 lolos, 0 masalah |
+| `tests/skrip/uji-hak-akses-mitra.php` | Batas hak baca data mitra | 7 lolos, 0 masalah |
+| `tests/skrip/uji_asap.php` | Uji asap halaman publik dan halaman masuk | 11 lolos, 0 masalah |
+| `tests/skrip/uji_asap_auth.php` | Uji asap dasbor tiap peran | 8 lolos, 0 masalah |
+| `tests/skrip/pemeriksa-cakupan.php` | Merender 37 halaman memakai sesi tiap peran | 37 normal, 0 bermasalah |
 
-Total 90 pemeriksaan lolos tanpa kegagalan.
+Sepuluh suite pertama menghasilkan **394 pemeriksaan dengan 0 permasalahan**.
 
 Pemeriksaan tambahan:
 
-1. Seluruh 74 berkas PHP lolos pemeriksaan sintaks.
-2. Seluruh 42 berkas Blade lolos pemeriksaan sintaks.
-3. 21 migrasi berjalan tanpa kesalahan dan pengisian data asli berhasil.
-4. Perlindungan CSRF terbukti aktif pada kondisi operasi normal.
+1. Seluruh berkas PHP pada `app`, `bootstrap`, `config`, `database`,
+   `routes`, dan `tests` lolos pemeriksaan sintaks.
+2. Seluruh 48 berkas Blade lolos pemeriksaan sintaks.
+3. 32 migrasi berjalan tanpa kesalahan dan pengisian data asli berhasil.
+4. Perlindungan CSRF terbukti aktif pada kondisi operasi normal; satu-
+   satunya pengecualian adalah webhook pembayaran yang diganti verifikasi
+   tanda tangan.
 5. Relasi antar tabel terverifikasi melalui pengujian model.
 6. Jumlah baris seluruh tabel aplikasi cocok dengan basis data asli
    DFC Cirebon, tanpa sisa data pengujian.
+7. Rantai log audit terbukti utuh sesudah seluruh skrip dijalankan,
+   termasuk sesudah skrip keamanan mencoba merusaknya.
 
 ---
 

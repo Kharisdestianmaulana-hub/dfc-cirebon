@@ -50,6 +50,11 @@
         <h2>LOGIN OUTLET</h2>
         <p style="font-size: 12px; color: #666; margin-bottom: 20px;">Silakan login sesuai nama cabang</p>
 
+        {{-- Pesan keberhasilan, misalnya setelah ganti kata sandi --}}
+        @if (session('sukses'))
+            <div class="alert alert-success" role="alert">{{ session('sukses') }}</div>
+        @endif
+
         {{-- Pesan kesalahan bila kredensial salah --}}
         @if ($errors->any())
             <div class="alert alert-danger error" role="alert">{{ $errors->first('login') }}</div>

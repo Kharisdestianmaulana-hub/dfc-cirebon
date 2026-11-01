@@ -4,9 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $judul }}</title>
-    {{-- Halaman menyegarkan diri tiap 10 detik agar pesanan baru segera tampil.
-         Penyegaran dijeda otomatis bila petugas sedang menulis balasan chat. --}}
-    <script>window.jedaSegarkan = 10000;</script>
+    {{-- Halaman memeriksa kabar baru tiap beberapa detik tanpa menyegarkan
+         diri, supaya tulisan chat yang sedang diketik tidak hilang. --}}
+    <script>
+        window.jedaCek = {{ (int) config('dfc.jeda_realtime_detik', 15) * 1000 }};
+        window.alamatCek = @json(route('outlet.pesanan_masuk.baru'));
+        window.nomorTerakhir = {{ (int) $nomorTerakhir }};
+        window.pesanTerakhir = {{ (int) $pesanTerakhir }};
+    </script>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
     <style>
@@ -33,6 +38,23 @@
         .status-menunggu { background: #fff3e0; color: #e65100; }
         .status-disiapkan { background: #e3f2fd; color: #1565c0; }
         .status-siap { background: #e8f5e9; color: #2e7d32; }
+
+        /* LANCANG DAN TOMBOL PEMBAYARAN */
+        .badge-bayar { padding: 5px 10px; border-radius: 5px; font-size: 12px; font-weight: bold; display: inline-block; margin-top: 10px; margin-left: 6px; }
+        .bayar-menunggu { background: #eceff1; color: #455a64; }
+        .bayar-periksa { background: #ffe0b2; color: #e65100; }
+        .bayar-lunas { background: #e8f5e9; color: #2e7d32; }
+        .bayar-gagal { background: #fdecea; color: #b71c1c; }
+        .form-bayar { display: flex; gap: 6px; }
+        .form-bayar button { padding: 9px 10px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 12px; color: white; flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px; }
+        .btn-lunas { background: #4CAF50; } .btn-lunas:hover { background: #388E3C; }
+        .btn-belum { background: #90a4ae; } .btn-belum:hover { background: #607d8b; }
+
+        /* PAPAN PESAN SINGKAT */
+        .banner-sukses { background: #e8f5e9; color: #2e7d32; padding: 12px; border-radius: 8px; font-size: 13px; margin-bottom: 16px; border-left: 4px solid #4CAF50; }
+        .banner-gagal { background: #fdecea; color: #b71c1c; padding: 12px; border-radius: 8px; font-size: 13px; margin-bottom: 16px; border-left: 4px solid #e53935; }
+        .pil-kabar { position: fixed; right: 18px; bottom: 18px; background: #ff0000; color: white; border: none; padding: 14px 18px; border-radius: 30px; font-weight: bold; font-size: 14px; cursor: pointer; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); display: none; align-items: center; gap: 8px; z-index: 200; }
+        .pil-kabar:hover { background: #d10000; }
 
         /* KOTAK DETAIL MENU (JSON) */
         .detail-box { background: #f9f9f9; padding: 15px; border-radius: 8px; margin-top: 15px; border: 1px solid #eee; }
@@ -82,8 +104,20 @@
 
         <div style="background: #fff3cd; padding: 12px; border-radius: 8px; font-size: 13px; color: #856404; margin-bottom: 20px; border-left: 4px solid #ffeeba; display:flex; align-items: flex-start; gap:8px;">
             <i class="ph-fill ph-info" style="font-size:18px; margin-top: 2px;"></i>
-            <span>Halaman ini akan refresh otomatis tiap 10 detik. Jika pesanan sudah Selesai, jangan lupa potong stok di halaman depan menggunakan tombol merah.</span>
+            <span>Halaman ini memeriksa pesanan dan chat baru tiap {{ (int) config('dfc.jeda_realtime_detik', 15) }} detik tanpa memuat ulang. Bila muncul tombol merah di kanan bawah, ketuk untuk memuat. Jika pesanan sudah Selesai, jangan lupa potong stok di halaman depan menggunakan tombol merah.</span>
         </div>
+
+        @if (session('sukses'))
+            <div class="banner-sukses"><i class="ph-fill ph-check-circle"></i> {{ session('sukses') }}</div>
+        @endif
+
+        @if (session('gagal'))
+            <div class="banner-gagal"><i class="ph-fill ph-warning-circle"></i> {{ session('gagal') }}</div>
+        @endif
+
+        @if ($errors->any())
+            <div class="banner-gagal"><i class="ph-fill ph-x-circle"></i> {{ $errors->first() }}</div>
+        @endif
 
         @if ($orders->isEmpty())
             <div style="background:white; padding:40px; text-align:center; border-radius:12px; color:#888; box-shadow: 0 4px 10px rgba(0,0,0,0.05);">Belum ada pesanan masuk saat ini.</div>
@@ -96,6 +130,17 @@
                     if ($status == 'Menunggu Konfirmasi') $badgeClass = 'status-menunggu';
                     if ($status == 'Sedang Disiapkan') $badgeClass = 'status-disiapkan';
                     if ($status == 'Siap Diambil') $badgeClass = 'status-siap';
+
+                    // Status uang berdiri sendiri: pengakuan konsumen belum
+                    // berarti uang masuk sampai mutasi rekening diperiksa.
+                    $catatanBayar = $petaBayar[$order->order_id] ?? null;
+                    $statusBayar = (string) ($catatanBayar->status ?? 'Menunggu');
+                    $kelasBayar = [
+                        'Perlu Diperiksa' => 'bayar-periksa',
+                        'Lunas' => 'bayar-lunas',
+                        'Gagal' => 'bayar-gagal',
+                        'Refund' => 'bayar-gagal',
+                    ][$statusBayar] ?? 'bayar-menunggu';
                 @endphp
 
                 <div class="order-card">
@@ -131,6 +176,14 @@
                         </div>
 
                         <div class="badge-status {{ $badgeClass }}">{{ $status }}</div>
+                        <span class="badge-bayar {{ $kelasBayar }}">
+                            Uang: {{ $statusBayar }}
+                            @if ($statusBayar === 'Perlu Diperiksa')
+                                &middot; konsumen mengaku sudah bayar
+                            @elseif ($statusBayar === 'Lunas' && $catatanBayar->verifikasi_oleh)
+                                &middot; oleh {{ $catatanBayar->verifikasi_oleh }}
+                            @endif
+                        </span>
                     </div>
 
                     {{-- Tombol perubahan status pesanan sesuai tahap saat ini --}}
@@ -156,6 +209,23 @@
                                 </button>
                             @endif
                         </form>
+
+                        {{-- Penutupan uang. Hanya pesanan yang belum selesai
+                             pembayarannya yang menampilkan tombol ini. --}}
+                        @if (! in_array($statusBayar, ['Lunas', 'Refund'], true))
+                            <form method="POST" action="{{ route('outlet.pesanan_masuk.verifikasi_bayar') }}" class="form-bayar">
+                                @csrf
+                                <input type="hidden" name="order_id" value="{{ $order->order_id }}">
+                                <input type="hidden" name="status" value="Lunas">
+                                <button type="submit" class="btn-lunas"><i class="ph-bold ph-money"></i> Uang Masuk</button>
+                            </form>
+                            <form method="POST" action="{{ route('outlet.pesanan_masuk.verifikasi_bayar') }}" class="form-bayar">
+                                @csrf
+                                <input type="hidden" name="order_id" value="{{ $order->order_id }}">
+                                <input type="hidden" name="status" value="Gagal">
+                                <button type="submit" class="btn-belum"><i class="ph-bold ph-prohibit"></i> Belum Masuk</button>
+                            </form>
+                        @endif
                     </div>
 
                     {{-- Percakapan dengan konsumen untuk pesanan ini --}}
@@ -186,7 +256,7 @@
                                     }
                                 @endphp
 
-                                <div class="chat-bubble {{ $kelas }}">
+                                <div class="chat-bubble {{ $kelas }}" style="white-space: pre-line;">
                                     {!! $pesan->pesan_aman !!}
                                     <span class="waktu">
                                         @if ($pesan->pengirim === 'outlet')
@@ -225,23 +295,46 @@
                 daftar.scrollTop = daftar.scrollHeight;
             });
 
-            // Segarkan halaman berkala, tetapi tunda bila petugas sedang
-            // mengetik balasan agar tulisannya tidak hilang.
-            if (window.jedaSegarkan) {
-                setInterval(function () {
-                    var kolomAktif = document.activeElement;
-                    if (kolomAktif && kolomAktif.classList.contains('kolom-chat')) {
-                        return;
-                    }
-                    var sedangMenulis = Array.prototype.some.call(
-                        document.querySelectorAll('.kolom-chat'),
-                        function (kolom) { return kolom.value.trim() !== ''; }
-                    );
-                    if (sedangMenulis) {
-                        return;
-                    }
-                    window.location.reload();
-                }, window.jedaSegarkan);
+            // Halaman tidak lagi menyegarkan diri. Yang berjalan adalah
+            // pemeriksaan berkala; karyawan yang memutuskan kapan memuat,
+            // supaya tulisan chat yang sedang diketik tidak hilang.
+            var pil = document.createElement('button');
+            pil.type = 'button';
+            pil.className = 'pil-kabar';
+            pil.addEventListener('click', function () { window.location.reload(); });
+            document.body.appendChild(pil);
+
+            function periksaKabar() {
+                var alamat = window.alamatCek
+                    + '?pesanan=' + window.nomorTerakhir
+                    + '&pesan=' + window.pesanTerakhir;
+
+                fetch(alamat, { headers: { 'Accept': 'application/json' } })
+                    .then(function (jawaban) { return jawaban.ok ? jawaban.json() : null; })
+                    .then(function (data) {
+                        if (!data) {
+                            return;
+                        }
+
+                        var daftar = [];
+                        if (data.pesanan_baru > 0) daftar.push(data.pesanan_baru + ' pesanan baru');
+                        if (data.pesan_baru > 0) daftar.push(data.pesan_baru + ' pesan konsumen baru');
+
+                        if (daftar.length === 0) {
+                            return;
+                        }
+
+                        pil.textContent = daftar.join(' \u00b7 ') + ' \u2014 muat halaman';
+                        pil.style.display = 'flex';
+                    })
+                    .catch(function () {
+                        // Jaringan sedang macet. Diperiksa lagi pada jeda berikutnya.
+                    });
+            }
+
+            if (window.jedaCek > 0) {
+                setInterval(periksaKabar, window.jedaCek);
+                periksaKabar();
             }
         })();
     </script>

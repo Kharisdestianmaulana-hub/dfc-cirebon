@@ -23,13 +23,27 @@
         <form method="POST" action="{{ route('owner.menu.simpan') }}" enctype="multipart/form-data">
             @csrf
             <input type="hidden" name="id" value="{{ $item->id ?? '' }}">
-            <input type="hidden" name="gambar_lama" value="{{ $item->gambar ?? '' }}">
 
             <label>Nama Menu</label>
             <input type="text" name="nama" value="{{ $item->nama ?? '' }}" placeholder="Cth: Ayam Geprek" required>
 
             <label>Harga (Rp)</label>
             <input type="number" name="harga" value="{{ $item->harga ?? '' }}" placeholder="Cth: 15000" min="1" required>
+
+            <label>Kategori Menu</label>
+            <select name="kategori" required>
+                @foreach ($daftarKategori as $setKategori)
+                    <option value="{{ $setKategori }}" {{ strtolower((string) ($item->kategori ?? '')) === $setKategori ? 'selected' : '' }}>{{ ucfirst($setKategori) }}</option>
+                @endforeach
+            </select>
+
+            <label>Pemilik Menu</label>
+            <select name="pemilik_menu" required>
+                @foreach ($daftarPemilik as $kode => $namaPemilik)
+                    <option value="{{ $kode }}" {{ (string) ($item->pemilik_menu ?? 'pusat') === (string) $kode ? 'selected' : '' }}>{{ $namaPemilik }} ({{ $kode }})</option>
+                @endforeach
+            </select>
+            <small style="display:block; margin-top:-12px; margin-bottom:20px; color:#777;">Menu milik mitra hanya menjadi penanda asal menu; seluruh menu tetap tampil untuk semua outlet.</small>
 
             <label>Foto Menu</label>
             @if ($imageUrl)

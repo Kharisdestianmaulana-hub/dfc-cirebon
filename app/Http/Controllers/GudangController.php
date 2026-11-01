@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AdminGudang;
 use App\Models\RiwayatStok;
 use App\Models\StokGudang;
 use Illuminate\Http\Request;
@@ -89,6 +88,7 @@ class GudangController extends Controller
             $barang->update(['stok' => $stokBaru]);
 
             RiwayatStok::query()->create([
+                'mitra_username' => $barang->mitra_username,
                 'nama_barang' => $barang->nama_barang,
                 'stok_lama' => $stokLama,
                 'stok_baru' => $stokBaru,

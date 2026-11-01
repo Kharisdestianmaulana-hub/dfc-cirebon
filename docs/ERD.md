@@ -26,8 +26,9 @@ secara rinci. Diagram disusun memakai kaidah Entity Relationship
 Diagram dengan notasi Chen yang dimodifikasi untuk menampilkan
 jenis kunci dan jenis hubungan antar tabel.
 
-Basis data bernama `dfc_db` dan berisi 26 tabel, terdiri atas 17 tabel
-aplikasi dan 9 tabel teknis bawaan Laravel. Struktur ini sudah disamakan
+Basis data bernama `dfc_db` dan berisi 27 tabel, terdiri atas 20 tabel
+aplikasi dan 7 tabel teknis bawaan Laravel (sessions, cache, cache_locks,
+jobs, job_batches, failed_jobs, migrations). Struktur ini sudah disamakan
 dengan basis data asli DFC Cirebon, termasuk kolom dan tabel yang
 sebelumnya belum dimigrasikan.
 
@@ -64,8 +65,9 @@ Entitas dikelompokkan menjadi lima kelompok fungsional.
 | admin | Akun karyawan yang mengelola outlet | Sedikit, sebanding jumlah outlet |
 | admin_gudang | Akun admin gudang pusat | Satu baris |
 | akun_mitra | Akun login portal mitra | Sebanding jumlah mitra |
+| akun_owner | Akun login panel pemilik | Satu baris |
 
-Tiga entitas akun dipisah menjadi tabel tersendiri agar setiap peran
+Empat entitas akun dipisah menjadi tabel tersendiri agar setiap peran
 memiliki jalur autentikasi yang terisolasi. Pemisahan ini juga
 memudahkan pemberian hak akses yang berbeda tanpa saling memengaruhi.
 
@@ -83,6 +85,7 @@ memudahkan pemberian hak akses yang berbeda tanpa saling memengaruhi.
 | Entitas | Fungsi | Sifat Perubahan |
 |---------|--------|-----------------|
 | transaksi_pesanan | Pesanan yang dibuat pelanggan | Berubah status |
+| transaksi_pembayaran | Catatan tiap usaha pembayaran | Berubah status |
 | chat_pesanan | Percakapan pesanan antara konsumen dan outlet | Hanya bertambah |
 | penjualan_harian | Rincian penjualan per menu | Hanya bertambah |
 | laporan_keuangan | Rekapitulasi keuangan harian | Satu baris per hari per outlet |
@@ -95,6 +98,7 @@ memudahkan pemberian hak akses yang berbeda tanpa saling memengaruhi.
 | pengaturan_toko | Status buka tutup dan kontak outlet | Berubah harian |
 | request_stok | Permintaan penambahan stok | Berubah status |
 | log_aktivitas | Catatan aktivitas pengguna | Hanya bertambah |
+| notifikasi_keluar | Kotak keluar pemberitahuan ke pedagang | Hanya bertambah |
 
 ### 2.5 Kelompok Konten dan Kemitraan
 
@@ -387,6 +391,75 @@ bukan lewat kunci tamu fisik, karena percakapan dirujuk memakai nomor
 pesanan yang sudah unik. Isi kolom `pesan` disaring di lapisan model
 sebelum ditampilkan agar hanya memuat penanda HTML yang aman.
 
+### 3.18 Tabel `akun_owner`
+
+Menyimpan akun pemilik yang dipakai guard `owner`. Versi native menyimpan
+kata sandi owner sebagai teks biasa di dalam kode; versi Laravel memindahkannya
+ke tabel ini dengan hash bcrypt, dan nama akunnya dibaca dari berkas `.env`
+saat pengisian data awal.
+
+| Kolom | Tipe | Kunci | Keterangan |
+|-------|------|-------|-----------|
+| id | BIGINT | PK | Penomoran otomatis |
+| username | VARCHAR(60) | UQ | Nama akun login |
+| password | VARCHAR(255) | | Hash bcrypt kata sandi |
+| nama_pemilik | VARCHAR(100) | | Nama yang ditampilkan pada panel |
+| waktu_masuk_terakhir | TIMESTAMP | | Waktu masuk berhasil terakhir |
+| ip_masuk_terakhir | VARCHAR(45) | | Alamat IP masuk terakhir, bentuk IPv6 muat penuh |
+| created_at | TIMESTAMP | | Waktu baris dibuat |
+| updated_at | TIMESTAMP | | Waktu baris diperbarui |
+
+Catatan `waktu_masuk_terakhir` dan `ip_masuk_terakhir` memberi owner
+kemampuan memeriksa apakah akunnya pernah dipakai dari alamat yang asing,
+sesuai kebutuhan keterlacakan forensik.
+
+### 3.19 Tabel `transaksi_pembayaran`
+
+Mencatat setiap usaha pembayaran, baik klaim manual konsumen maupun notifikasi
+gerbang Midtrans. Tabel ini tidak ada pada versi native, yang hanya menyimpan
+satu penanda status di dalam baris pesanan.
+
+| Kolom | Tipe | Kunci | Keterangan |
+|-------|------|-------|-----------|
+| id | BIGINT | PK | Penomoran otomatis |
+| order_id | VARCHAR(50) | FK, IDX | Nomor pesanan pemilik pembayaran |
+| kanal | VARCHAR(20) | | `manual` atau `midtrans` |
+| metode | VARCHAR(20) | | Cash, QRIS, dan sejenisnya |
+| status | VARCHAR(20) | | Menunggu, Perlu Diperiksa, Lunas, Gagal, atau Refund |
+| jumlah | DECIMAL(15,2) | | Nilai uang yang dilaporkan |
+| referensi | VARCHAR(100) | | Nomor transaksi gerbang atau bukti manual |
+| muatan | TEXT | | Muatan notifikasi gerbang apa adanya, untuk pembuktian |
+| waktu_diklaim | TIMESTAMP | | Waktu konsumen mengaku sudah membayar |
+| waktu_verifikasi | TIMESTAMP | | Waktu pembayaran dinyatakan sah |
+| verifikasi_oleh | VARCHAR(60) | | Akun yang menyetujui, misal `outlet:sutawinangun` |
+| created_at | TIMESTAMP | | Waktu baris dibuat |
+| updated_at | TIMESTAMP | | Waktu baris diperbarui |
+
+Kolom `muatan` sengaja disimpan apa adanya agar klaim pembayaran dapat
+diaudit ulang bila terjadi sengketa, dan `verifikasi_oleh` menyebut akun
+spesifik, bukan sekadar peran, supaya penanggung jawab persetujuan terbaca jelas.
+
+### 3.20 Tabel `notifikasi_keluar`
+
+Kotak keluar pemberitahuan ke pedagang. Pada mode catatan saja, baris
+inilah yang menjadi bukti bahwa alur notifikasi berjalan, tanpa mengirim
+pesan sungguhan.
+
+| Kolom | Tipe | Kunci | Keterangan |
+|-------|------|-------|-----------|
+| id | BIGINT | PK | Penomoran otomatis |
+| kanal | VARCHAR(20) | | `whatsapp` atau kanal lain yang dipasang |
+| kode_outlet | VARCHAR(50) | | Outlet yang diberi tahu |
+| tujuan | VARCHAR(60) | | Nomor tujuan pemberitahuan |
+| judul | VARCHAR(120) | | Baris pertama pesan |
+| isi | TEXT | | Badan pesan |
+| status | VARCHAR(20) | | Perlu Tautan, Terkirim, Gagal, atau Tidak Aktif |
+| tautan | VARCHAR(600) | | Tautan deep-link WhatsApp yang siap dibuka |
+| pesanan | VARCHAR(50) | | Nomor pesanan yang diberitahukan |
+| waktu_kirim | TIMESTAMP | | Waktu pemberitahuan benar-benar dikirim |
+| created_at | TIMESTAMP | | Waktu baris dibuat |
+| updated_at | TIMESTAMP | | Waktu baris diperbarui |
+
 ---
 
 ## 4. Hubungan Antar Tabel
@@ -406,6 +479,8 @@ sebelum ditampilkan agar hanya memuat penanda HTML yang aman.
 | 9 | pengaturan_toko | transaksi_pesanan | 1 : N | pengaturan_toko.kode_outlet ke transaksi_pesanan.kode_outlet | Logis |
 | 10 | pengajuan_mitra | akun_mitra | 1 : 1 | Alur pendaftaran, bukan kolom | Proses |
 | 11 | transaksi_pesanan | chat_pesanan | 1 : N | transaksi_pesanan.order_id ke chat_pesanan.order_id | Logis |
+| 12 | transaksi_pesanan | transaksi_pembayaran | 1 : N | transaksi_pesanan.order_id ke transaksi_pembayaran.order_id | Fisik |
+| 13 | pengaturan_toko | notifikasi_keluar | 1 : N | pengaturan_toko.kode_outlet ke notifikasi_keluar.kode_outlet | Logis |
 
 ### 4.2 Penjelasan Hubungan Utama
 
@@ -539,14 +614,15 @@ Diagram disusun dalam lima kelompok warna:
 
 | Nama Kolom | Tipe | Muncul Pada Tabel | Keterangan |
 |-----------|------|-------------------|-----------|
-| kode_outlet | VARCHAR(100) | stok_outlet, pengaturan_toko, penjualan_harian, laporan_keuangan, transaksi_pesanan | Penanda outlet |
+| kode_outlet | VARCHAR(50 atau 100) | stok_outlet, pengaturan_toko, penjualan_harian, laporan_keuangan, transaksi_pesanan, notifikasi_keluar | Penanda outlet |
 | nama_barang | VARCHAR(150) | stok_gudang, riwayat_stok, request_stok | Nama bahan baku |
 | nama_outlet | VARCHAR(150) | request_stok, pengaturan_toko | Nama tampilan outlet |
-| order_id | VARCHAR(50) | transaksi_pesanan, chat_pesanan | Nomor pesanan |
+| order_id | VARCHAR(50) | transaksi_pesanan, chat_pesanan, transaksi_pembayaran | Nomor pesanan |
 | pengirim | ENUM | chat_pesanan | Peran pengirim pesan |
 | pesan | TEXT | chat_pesanan, pengajuan_mitra | Isi pesan |
-| username | VARCHAR(100) | admin, admin_gudang, akun_mitra | Nama pengguna login |
-| status | VARCHAR(30) | pengaturan_toko, request_stok, pengajuan_mitra | Penanda keadaan |
+| username | VARCHAR(60 atau 100) | admin, admin_gudang, akun_mitra, akun_owner | Nama pengguna login |
+| status | VARCHAR(20 atau 30) | pengaturan_toko, request_stok, pengajuan_mitra, transaksi_pembayaran, notifikasi_keluar | Penanda keadaan |
+| kanal | VARCHAR(20) | transaksi_pembayaran, notifikasi_keluar | Saluran pembayaran atau pemberitahuan |
 | tanggal | DATE | penjualan_harian, laporan_keuangan | Tanggal pencatatan |
 | waktu | TIME atau DATETIME | penjualan_harian, log_aktivitas, riwayat_stok | Waktu pencatatan |
 
@@ -557,10 +633,15 @@ Diagram disusun dalam lima kelompok warna:
 | lokasi.kategori | Pusat, Outlet, Mitra, Cabang | Migrasi |
 | pengaturan_toko.status | buka, tutup | Migrasi |
 | request_stok.status | Pending, Disetujui, Ditolak | Migrasi |
-| transaksi_pesanan.status_pesanan | Menunggu Konfirmasi, Diproses, Selesai, Dibatalkan | TransaksiPesanan::STATUS |
+| transaksi_pesanan.status_pesanan | Menunggu Konfirmasi, Sedang Disiapkan, Siap Diambil, Selesai | TransaksiPesanan::STATUS |
+| transaksi_pembayaran.kanal | manual, midtrans | Migrasi dan LayananPembayaran |
+| transaksi_pembayaran.status | Menunggu, Perlu Diperiksa, Lunas, Gagal, Refund | TransaksiPembayaran::STATUS |
+| notifikasi_keluar.status | Perlu Tautan, Terkirim, Gagal, Tidak Aktif | NotifikasiKeluar |
 | chat_pesanan.pengirim | konsumen, outlet, sistem | Migrasi |
+| Bentuk nomor pesanan baru | `DFC-` 6 digit tanggal, strip, 10 aksara uppercase | TransaksiPesanan |
 | Batas stok kritis | 10 | config/dfc.php |
 | Ukuran gambar maksimal | 4096 KB | config/dfc.php |
+| Selang realtime | 10 detik, dapat diubah | config/dfc.php lewat DFC_REALTIME_DETIK |
 
 ### 7.3 Indeks
 

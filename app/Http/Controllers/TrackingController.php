@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ChatPesanan;
+use App\Models\TransaksiPembayaran;
 use App\Models\TransaksiPesanan;
 use Illuminate\Http\Request;
 
@@ -52,6 +53,10 @@ class TrackingController extends Controller
 
     /**
      * Halaman detail pelacakan status pesanan.
+     *
+     * Nomor pesanan saja tidak cukup sebagai bukti kepemilikan. Halaman ini
+     * menampilkan nama, nomor HP, dan isi pesanan, jadi pemanggil juga harus
+     * menunjukkan nomor HP yang dipakai saat memesan.
      */
     public function detail(Request $request)
     {
@@ -68,6 +73,8 @@ class TrackingController extends Controller
         if (! $pesanan) {
             abort(404, 'Pesanan tidak valid.');
         }
+
+        $this->pastikanPemilikPesanan($pesanan, (string) $request->input('phone_key', ''));
 
         // Ambil seluruh percakapan pesanan ini, lalu tandai balasan outlet
         // sebagai sudah dibaca karena konsumen sedang membuka halamannya.
@@ -94,6 +101,40 @@ class TrackingController extends Controller
     }
 
     /**
+     * Laporkan status terbaru pesanan untuk halaman pelacakan.
+     *
+     * Dipakai penjeda berkala di halaman detail. Kunci kepemilikan tetap
+     * dituntut: nomor pesanan saja tidak cukup untuk mengetahui apakah
+     * pembayaran sudah dinyatakan masuk atau pedagang sudah membalas chat.
+     */
+    public function statusBaru(Request $request)
+    {
+        $pesanan = TransaksiPesanan::query()
+            ->where('order_id', (string) $request->query('id', ''))
+            ->first();
+
+        if ($pesanan === null) {
+            abort(404, 'Pesanan tidak valid.');
+        }
+
+        $this->pastikanPemilikPesanan($pesanan, (string) $request->query('phone_key', ''));
+
+        $balasan = ChatPesanan::query()
+            ->where('order_id', $pesanan->order_id)
+            ->whereIn('pengirim', ['outlet', 'sistem'])
+            ->where('id', '>', (int) $request->query('pesan', 0))
+            ->count();
+
+        return response()->json([
+            'status' => $pesanan->status_pesanan,
+            'lunas' => $pesanan->pembayaran()
+                ->where('status', TransaksiPembayaran::LUNAS)
+                ->exists(),
+            'balasan_baru' => $balasan,
+        ]);
+    }
+
+    /**
      * Mengirim pesan chat konsumen untuk sebuah pesanan.
      */
     public function kirimChat(Request $request)
@@ -102,6 +143,13 @@ class TrackingController extends Controller
             'order_id' => ['required', 'string', 'exists:transaksi_pesanan,order_id'],
             'pesan' => ['required', 'string', 'max:1000'],
         ]);
+
+        $pesanan = TransaksiPesanan::query()
+            ->where('order_id', $data['order_id'])
+            ->firstOrFail();
+
+        $nomorDiklaim = (string) $request->input('phone_key', '');
+        $this->pastikanPemilikPesanan($pesanan, $nomorDiklaim);
 
         ChatPesanan::query()->create([
             'order_id' => $data['order_id'],
@@ -114,7 +162,19 @@ class TrackingController extends Controller
         return redirect()->route('tracking.detail', [
             'id' => $data['order_id'],
             'source' => (string) $request->input('source', ''),
-            'phone_key' => (string) $request->input('phone_key', ''),
+            'phone_key' => $nomorDiklaim,
         ]);
+    }
+
+    /**
+     * Hentikan akses bila nomor HP yang dibawa tidak sama dengan nomor
+     * pemilik pesanan. Aturan penempatannya ada pada model supaya halaman
+     * pelacakan, QRIS, dan struk memakai penjaga yang sama.
+     */
+    private function pastikanPemilikPesanan(TransaksiPesanan $pesanan, string $nomorDiklaim): void
+    {
+        if (! $pesanan->cocokDenganNomor($nomorDiklaim)) {
+            abort(403, 'Nomor HP tidak cocok dengan pesanan ini.');
+        }
     }
 }

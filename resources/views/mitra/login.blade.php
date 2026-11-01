@@ -42,6 +42,13 @@
             <h2 class="mb-1">Mitra DFC</h2>
             <p class="text-muted small mb-4">Silakan login untuk pantau stok.</p>
 
+            {{-- Pesan keberhasilan, misalnya setelah ganti kata sandi --}}
+            @if (session('sukses'))
+                <div class="alert alert-success py-2 small" role="alert">
+                    {{ session('sukses') }}
+                </div>
+            @endif
+
             {{-- Pesan kesalahan bila kredensial salah --}}
             @if ($errors->any())
                 <div class="alert alert-danger py-2 small" role="alert">

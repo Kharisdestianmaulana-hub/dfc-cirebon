@@ -9,12 +9,14 @@ use App\Models\Menu;
 use App\Models\PengaturanToko;
 use App\Models\PenjualanHarian;
 use App\Models\RequestStok;
+use App\Models\StokGudang;
 use App\Models\StokOutlet;
+use App\Models\TransaksiPembayaran;
 use App\Models\TransaksiPesanan;
+use App\Support\BantuanTanggal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
 /**
  * Controller Outlet.
@@ -39,7 +41,7 @@ class OutletController extends Controller
     {
         $lokasi = Auth::guard('outlet')->user()->lokasi;
 
-        return $lokasi->nama ?? ('Outlet ' . ucfirst($this->kodeOutlet()));
+        return $lokasi->nama ?? ('Outlet '.ucfirst($this->kodeOutlet()));
     }
 
     /**
@@ -75,7 +77,7 @@ class OutletController extends Controller
             LogAktivitas::catat(
                 $this->kodeOutlet(),
                 'Login Masuk',
-                'Admin ' . $this->kodeOutlet() . ' berhasil login ke sistem.'
+                'Admin '.$this->kodeOutlet().' berhasil login ke sistem.'
             );
 
             return redirect()->route('outlet.index');
@@ -123,6 +125,7 @@ class OutletController extends Controller
             'menus' => $menus,
             'statusSekarang' => $statusSekarang,
             'riwayatPenjualan' => $riwayatPenjualan,
+            'barangGudang' => StokGudang::query()->orderBy('nama_barang')->get(),
         ]);
     }
 
@@ -164,7 +167,7 @@ class OutletController extends Controller
         });
 
         // Catat aktivitas ke log.
-        LogAktivitas::catat($kodeOutlet, 'Catat Penjualan', 'Menjual penjualan offline: ' . $menu->nama);
+        LogAktivitas::catat($kodeOutlet, 'Catat Penjualan', 'Menjual penjualan offline: '.$menu->nama);
 
         return redirect()
             ->route('outlet.index')
@@ -191,7 +194,7 @@ class OutletController extends Controller
         );
         $stok->update(['stok' => (int) $data['stok_baru']]);
 
-        LogAktivitas::catat($kodeOutlet, 'Update Stok', 'Ubah stok ' . $menu->nama);
+        LogAktivitas::catat($kodeOutlet, 'Update Stok', 'Ubah stok '.$menu->nama);
 
         return redirect()
             ->route('outlet.index')
@@ -212,10 +215,7 @@ class OutletController extends Controller
         // Perbarui status toko, buat baris bila belum ada.
         PengaturanToko::query()->updateOrCreate(
             ['kode_outlet' => $kodeOutlet],
-            [
-                'status' => $data['status_toko'],
-                'nama_outlet' => $this->namaOutlet(),
-            ]
+            ['status' => $data['status_toko']]
         );
 
         LogAktivitas::catat($kodeOutlet, 'Ubah Status Toko', 'Status toko diperbarui');
@@ -227,24 +227,31 @@ class OutletController extends Controller
 
     /**
      * Mengirim permintaan restock bahan baku ke gudang pusat.
+     *
+     * Bahan baku dipilih dari master gudang, bukan diketik bebas seperti versi
+     * native. Nama dan satuan diambil dari baris master di sisi server supaya
+     * permintaan tidak dapat membawa barang atau satuan yang tidak ada.
      */
     public function kirimRequest(Request $request)
     {
         $data = $request->validate([
-            'nama_barang' => ['required', 'string', 'max:150'],
-            'jumlah' => ['required', 'integer', 'min:1'],
-            'satuan' => ['required', 'string', 'max:30'],
+            'stok_gudang_id' => ['required', 'integer', 'exists:stok_gudang,id'],
+            'jumlah' => ['required', 'integer', 'min:1', 'max:100000'],
         ]);
 
-        RequestStok::query()->create([
+        $barang = StokGudang::query()->findOrFail($data['stok_gudang_id']);
+
+        $permintaan = RequestStok::query()->create([
             'nama_outlet' => $this->namaOutlet(),
-            'nama_barang' => trim($data['nama_barang']),
+            'kode_outlet' => $this->kodeOutlet(),
+            'stok_gudang_id' => $barang->id,
+            'nama_barang' => $barang->nama_barang,
             'jumlah' => (int) $data['jumlah'],
-            'satuan' => trim($data['satuan']),
-            'status' => 'Pending',
+            'satuan' => $barang->satuan,
+            'status' => RequestStok::STATUS_MENUNGGU,
         ]);
 
-        LogAktivitas::catat($this->kodeOutlet(), 'Request Stok', 'Meminta restock ' . $data['nama_barang']);
+        LogAktivitas::catat($this->kodeOutlet(), 'Request Stok', 'Meminta restock '.$barang->nama_barang.' sebanyak '.$permintaan->jumlah.' '.$barang->satuan);
 
         return redirect()
             ->route('outlet.index')
@@ -278,7 +285,7 @@ class OutletController extends Controller
 
         // Ambil pesanan yang belum selesai dan ditujukan ke outlet ini.
         $orders = TransaksiPesanan::query()
-            ->where('kode_outlet', 'like', '%' . $kodeOutlet . '%')
+            ->where('kode_outlet', $kodeOutlet)
             ->belumSelesai()
             ->orderBy('waktu_pesan')
             ->get();
@@ -310,12 +317,50 @@ class OutletController extends Controller
             ->update(['is_read' => true]);
 
         return view('outlet.pesanan_masuk', [
-            'judul' => 'Pesanan Web Masuk - ' . $this->namaOutlet(),
+            'judul' => 'Pesanan Web Masuk - '.$this->namaOutlet(),
             'kodeOutlet' => $kodeOutlet,
             'namaOutlet' => $this->namaOutlet(),
             'orders' => $orders,
             'percakapan' => $percakapan,
             'jumlahBelumDibaca' => $jumlahBelumDibaca,
+            'petaBayar' => TransaksiPembayaran::petaTerbaru($daftarOrderId),
+            'nomorTerakhir' => (int) $orders->max('id'),
+            'pesanTerakhir' => (int) ChatPesanan::query()->whereIn('order_id', $daftarOrderId)->max('id'),
+        ]);
+    }
+
+    /**
+     * Laporkan apa yang baru sejak halaman ini dibuka.
+     *
+     * Dipakai penjeda otomatis di halaman pesanan. Halaman tidak lagi
+     * menyegarkan dirinya sendiri karena karyawan yang sedang mengetik
+     * balasan chat akan kehilangan tulisannya; sebagai gantinya halaman
+     * menampilkan tombol penampil kabar baru.
+     */
+    public function pesananBaru(Request $request)
+    {
+        $kodeOutlet = $this->kodeOutlet();
+
+        $nomorTerakhir = (int) $request->query('pesanan', 0);
+        $pesanTerakhir = (int) $request->query('pesan', 0);
+
+        $daftarOrderId = TransaksiPesanan::query()
+            ->where('kode_outlet', $kodeOutlet)
+            ->belumSelesai()
+            ->pluck('order_id')
+            ->all();
+
+        return response()->json([
+            'pesanan_baru' => TransaksiPesanan::query()
+                ->where('kode_outlet', $kodeOutlet)
+                ->belumSelesai()
+                ->where('id', '>', $nomorTerakhir)
+                ->count(),
+            'pesan_baru' => ChatPesanan::query()
+                ->whereIn('order_id', $daftarOrderId)
+                ->where('pengirim', 'konsumen')
+                ->where('id', '>', $pesanTerakhir)
+                ->count(),
         ]);
     }
 
@@ -334,7 +379,7 @@ class OutletController extends Controller
         // Pastikan pesanan memang ditujukan ke outlet yang sedang login.
         $pesanan = TransaksiPesanan::query()
             ->where('order_id', $data['order_id'])
-            ->where('kode_outlet', 'like', '%' . $kodeOutlet . '%')
+            ->where('kode_outlet', $kodeOutlet)
             ->first();
 
         if (! $pesanan) {
@@ -358,13 +403,29 @@ class OutletController extends Controller
     public function updateStatusPesanan(Request $request)
     {
         $data = $request->validate([
-            'order_id' => ['required', 'string', 'exists:transaksi_pesanan,order_id'],
-            'status_baru' => ['required', 'string', 'in:' . implode(',', TransaksiPesanan::STATUS)],
+            'order_id' => ['required', 'string'],
+            'status_baru' => ['required', 'string', 'in:'.implode(',', TransaksiPesanan::STATUS)],
         ]);
 
-        TransaksiPesanan::query()
+        $kodeOutlet = $this->kodeOutlet();
+
+        // Batasan kode outlet wajib ikut dalam pencocokan. Tanpa batasan ini,
+        // satu karyawan outlet dapat mengubah pesanan milik outlet lain
+        // cukup dengan menebak nomor pesanannya lewat formulir.
+        $dipengaruhi = TransaksiPesanan::query()
             ->where('order_id', $data['order_id'])
+            ->where('kode_outlet', $kodeOutlet)
             ->update(['status_pesanan' => $data['status_baru']]);
+
+        if ($dipengaruhi === 0) {
+            abort(404, 'Pesanan tidak ditemukan untuk outlet ini.');
+        }
+
+        LogAktivitas::catat(
+            $kodeOutlet,
+            'Ubah Status Pesanan',
+            'Pesanan '.$data['order_id'].' berpindah ke status '.$data['status_baru'].'.',
+        );
 
         return redirect()->route('outlet.pesanan_masuk');
     }
@@ -392,11 +453,11 @@ class OutletController extends Controller
             ->values();
 
         return view('outlet.laporan', [
-            'judul' => 'Laporan Keuangan - ' . $this->namaOutlet(),
+            'judul' => 'Laporan Keuangan - '.$this->namaOutlet(),
             'kodeOutlet' => $kodeOutlet,
             'namaOutlet' => $this->namaOutlet(),
             'reports' => $reports,
-            'labels' => $grafik->map(fn (LaporanKeuangan $row) => \App\Support\BantuanTanggal::tanggalSingkat($row->tanggal))->all(),
+            'labels' => $grafik->map(fn (LaporanKeuangan $row) => BantuanTanggal::tanggalSingkat($row->tanggal))->all(),
             'dataOmzet' => $grafik->pluck('omzet_bersih')->map(fn ($v) => (float) $v)->all(),
         ]);
     }

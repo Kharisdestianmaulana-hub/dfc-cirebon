@@ -12,7 +12,7 @@
             @csrf
             <label>Username Gudang</label><input type="text" name="username" value="{{ $gudang->username ?? '' }}" required>
             <label>Password Gudang</label><input type="text" name="password" value="" placeholder="Isi password baru" required>
-            <small style="display:block; margin-top:-12px; margin-bottom:25px; color:#666;">*Password akan disimpan dalam bentuk ter-enkripsi demi keamanan.</small>
+            <small style="display:block; margin-top:-12px; margin-bottom:25px; color:#666;">*Password akan disimpan dalam bentuk ter-enkripsi demi keamanan. Minimal 8 karakter dengan huruf dan angka.</small>
             <button class="btn btn-add" style="width:100%; justify-content:center;"><i class="ph-bold ph-floppy-disk"></i> Simpan Perubahan</button>
         </form>
         </div>

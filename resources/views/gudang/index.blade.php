@@ -73,5 +73,8 @@
 
         </div>
     </div>
+
+    {{-- Formulir ganti sandi berdiri sendiri, bukan di dalam kartu stok --}}
+    @include('partials.ganti-sandi', ['ruteGantiSandi' => 'gudang.ganti_sandi'])
 </div>
 @endsection

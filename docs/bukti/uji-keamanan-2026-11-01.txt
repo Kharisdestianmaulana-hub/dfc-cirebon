@@ -1,0 +1,251 @@
+== UJI KEAMANAN DFC Cirebon ==
+
+[1. Injeksi SQL pada login dan pelacakan]
+  native  : sudah memakai prepared statement placeholder bernama, lihat native/outlet/models/Auth.php:10 dan native/app/models/Pesanan_model.php:74
+  laravel : Eloquent juga hanya memakai binding parameter, jadi muatan dibaca sebagai teks belaka
+  OK    Login owner tidak jebol oleh sandi' OR '1'='1
+  OK    Login owner tidak jebol oleh admin' OR 1=1 -- -
+  OK    Login owner tidak jebol oleh 1' UNION SELECT username, pa
+  OK    Login owner tidak jebol oleh x'; DROP TABLE transaksi_pes
+  OK    Tabel pesanan masih utuh setelah muatan DROP TABLE
+  OK    Pelacakan dengan muatan SQL tidak menyerahkan pesanan apa pun
+  OK    Parameter pesanan berbentuk array tidak menjatuhkan peladen
+  OK    Nomor pesanan berisi muatan SQL ditolak
+
+[2. Sisipan skrip lewat percakapan chat]
+  native  : fitur chat belum ada pada native, sehingga tidak ada pola htmlspecialchars yang bisa dibandingkan
+  laravel : Blade {{ }} meng-escape otomatis dan penyanitasi manual yang mudah lupa dipakai sudah dihapus
+  OK    Muatan <script>alert(1)</scri ditampung sebagai teks
+  OK    Muatan <img src=x onerror=ale ditampung sebagai teks
+  OK    Muatan '><svg/onload=alert(1) ditampung sebagai teks
+  OK    Halaman pelacakan terbuka untuk uji XSS
+  OK    Tidak ada tag script hasil kiriman penyerang yang utuh
+  OK    Tidak ada penangan onerror yang aktif
+  OK    Muatan tampil sebagai teks yang sudah di-escape
+  OK    Ketiga muatan tersimpan apa adanya tanpa disanitasi diam-diam
+  OK    Tampilan chat konsumen memakai penyanitasi, bukan kolom mentah
+  OK    Tampilan chat panel outlet memakai penyanitasi, bukan kolom mentah
+  OK    Penyanitasi membersihkan seluruh isi sebelum tag diizinkan
+  OK    Gambar bukti lama tetap tampil walau penyanitasi dipakai
+  OK    Penangan onclick pada gambar bukti dibuang
+  OK    Tag skrip sisipan tidak pernah dihidupkan kembali
+  OK    Tebal dan ganti baris tetap terbaca seperti di native
+  OK    Sumber gambar skrip tidak diubah menjadi tag hidup
+
+[3. Permintaan tanpa token CSRF]
+  native  : tidak satu pun formulir native membawa token, dibuktikan dengan grep "_token" pada folder native
+  laravel : perantara VerifyCsrfToken aktif penuh dan sakelar penonaktifnya untuk uji sudah dihapus dari bootstrap
+  OK    chat konsumen tanpa token ditolak
+  OK    checkout pesanan tanpa token ditolak
+  OK    pengajuan kemitraan tanpa token ditolak
+  OK    Chat dengan token CSRF palsu ditolak
+  OK    Bukti pembanding: tidak ada satu pun berkas native yang membawa token CSRF
+  OK    Pesan tanpa token tidak masuk basis data
+
+[4. Mengubah atau membaca pesanan outlet dan konsumen lain]
+  native  : native/outlet/controller/OrderController.php mengubah status bermodal order_id kiriman tanpa mengecek pemiliknya, native/outlet/models/Order.php:8 menyaring dengan LIKE berkarakter liar, dan native/app/controllers/Tracking.php:36 membaca phone_key tanpa membandingkannya
+  laravel : pencocokan kode outlet memakai nilai persis dan halaman publik menuntut kunci kepemilikan berisi nomor HP pemesan
+  OK    Outlet lain tidak dapat mengubah status pesanan tetangga
+  OK    Status pesanan milik outlet lain tidak berubah
+  OK    Outlet lain tidak dapat membalas pesanan tetangga
+  OK    Balasan lintas outlet tidak tersimpan
+  OK    kunci dikosongkan ditolak pada halaman pelacakan
+  OK    kunci dikosongkan ditolak pada halaman qris
+  OK    kunci dikosongkan ditolak pada halaman struk
+  OK    kunci milik nomor lain ditolak pada halaman pelacakan
+  OK    kunci milik nomor lain ditolak pada halaman qris
+  OK    kunci milik nomor lain ditolak pada halaman struk
+  OK    kunci hanya spasi ditolak pada halaman pelacakan
+  OK    kunci hanya spasi ditolak pada halaman qris
+  OK    kunci hanya spasi ditolak pada halaman struk
+  OK    Nomor dengan tanda baca tetap diakui sebagai pemilik
+  OK    Nomor tanpa aw nol atau dengan aw 62 tetap diakui
+  OK    Halaman pelacakan tanpa parameter kunci sama sekali tertutup
+  OK    Bukti pembanding: native mengubah status pesanan bermodal nomor saja
+  OK    Bukti pembanding: native menyaring daftar pesanan outlet dengan LIKE berkarakter liar
+  OK    Bukti pembanding: native membaca kunci HP tanpa pernah membandingkannya
+
+[5. Mengubah harga dan isi keranjang dari peramban]
+  native  : native/app/controllers/Pesanan.php:55 memakai $_POST["total_final"] sebagai total bayar dan :59 menyusun nomor pesanan dari uniqid
+  laravel : harga dan total dihitung ulang dari tabel menu; kolom total kiriman peramban tidak lagi dibaca sama sekali
+  OK    harga dan total dipalsukan menjadi Rp 1 diterima lalu dihitung ulang
+  OK    menu yang sudah tidak dijual ditolak
+  OK    jumlah nol ditolak
+  OK    jumlah negatif ditolak
+  OK    jumlah raksasa ditolak
+  OK    keranjang bukan JSON ditolak
+  OK    keranjang kosong ditolak
+  OK    outlet tidak terdaftar ditolak
+  OK    Total disimpan dari harga basis data, bukan Rp 1 kiriman peramban
+  OK    Nama menu diambil dari basis data, bukan dari browser
+  OK    Nomor pesanan memakai bentuk tetap dan cukup acak
+  OK    Pengendali tidak lagi membaca kolom total kiriman peramban
+  OK    Semua nomor pesanan asli unik
+  OK    Bukti pembanding: native menaruh total dari peramban dan memakai nomor dari uniqid
+
+[6. Menyamar berkas skrip sebagai gambar]
+  native  : native/app/controllers/Owner.php:746 menyaring ekstensi dari nama kiriman peramban, tanpa memeriksa isi berkas maupun ukuran hasil
+  laravel : ekstensi diambil dari isi berkas, hanya jpg jpeg png webp yang disimpan, dan nama berkas disusun ulang secara acak
+  OK    Akun owner sementara dapat dipakai mengunggah
+  OK    kerangka php bernama cangkang.php ditolak oleh pemeriksaan berkas, bukan oleh kolom lain
+  OK    php di belakang nama gambar ditolak oleh pemeriksaan berkas, bukan oleh kolom lain
+  OK    php8 bernama cangkang.php8 ditolak oleh pemeriksaan berkas, bukan oleh kolom lain
+  OK    skrip berkedok nama png ditolak oleh pemeriksaan berkas, bukan oleh kolom lain
+  OK    png asli bernama shell.php ditolak oleh pemeriksaan berkas, bukan oleh kolom lain
+  OK    png asli bernama shell.php.png disimpan dengan nama acak berekstensi gambar
+  OK    Folder gambar dilengkapi aturan sendiri
+  OK    Aturan folder gambar mematikan eksekusi skrip
+  OK    Ekstensi diambil dari isi berkas, bukan dari nama kiriman pengunggah
+  OK    Ukuran berkas dibatasi di tingkat aplikasi
+  OK    Bukti pembanding: native menyaring unggahan dari nama saja tanpa memeriksa isi atau ukuran
+
+[7. Menebak kata sandi berulang dari satu alamat]
+  native  : native tidak punya pembatas laju dan native/outlet/controller/AuthController.php hanya mencatat login yang berhasil
+  laravel : limiter dfc-login membatasi lima percobaan per menit per alamat dan per akun, dan penolakan selalu tercatat
+  OK    Lima percobaan pertama masih dilayani
+  OK    Percobaan keenam dan seterusnya dibatasi laju
+  OK    Halaman pembatas memakai tampilan berbahasa Indonesia
+  OK    Setiap penolakan tercatat ke jejak audit
+  OK    Bukti pembanding: native tidak punya pembatas laju dan hanya mencatat login berhasil
+
+[8. Membedakan akun yang ada dari yang tidak ada]
+  native  : native/app/models/Owner_model.php:11 membandingkan kata sandi owner teks biasa yang tertulis di dalam kode program
+  laravel : jawaban untuk akun asing dan kata sandi keliru dibuat identik dan seluruh kata sandi disimpan sebagai hash bcrypt
+  OK    Kedua penolakan memakai status yang sama
+  OK    Kedua penolakan mengarahkan ke tempat yang sama
+  OK    Halaman login hanya menampilkan pesan umum untuk kata sandi keliru
+  OK    Halaman login hanya menampilkan pesan umum untuk akun asing
+  OK    Pesan "tidak ditemukan" tidak pernah muncul
+  OK    Pesan "tidak terdaftar" tidak pernah muncul
+  OK    Pesan "akun tidak ada" tidak pernah muncul
+  OK    Tidak ada kata sandi tersimpan sebagai teks biasa
+  OK    Bukti pembanding: native membandingkan kata sandi owner dengan teks biasa di dalam kode
+  OK    Laravel tidak lagi menaruh kredensial di berkas konfigurasi
+
+[9. Mengubah isi log aktivitas setelah kejadian]
+  native  : native/outlet/models/ActivityLog.php:9 hanya menyimpan waktu, pelaku, aksi, dan detail tanpa penjaga keutuhan
+  laravel : setiap baris menyimpan sidik SHA-256 atas isinya ditambah sidik baris sebelumnya sehingga perubahan langsung terlihat
+  OK    Rantai audit utuh sebelum gangguan
+  OK    Baris yang diedit tidak cocok lagi dengan sidiknya
+  OK    Pemeriksaan rantai menemukan baris yang disadap
+  OK    Sidik kembali cocok setelah isi asli dipasang kembali
+  OK    Seluruh rantai utuh lagi
+  OK    Penambahan sah tidak memutus rantai
+  OK    Log menyimpan lebih daripada waktu, pelaku, aksi, dan detail
+
+[10. Kepala jawaban yang membocorkan teknologi atau mengizinkan penanaan]
+  native  : native tidak memanggil header() keamanan di berkas PHP mana pun; satu-satunya CSP adalah meta upgrade-insecure-requests di native/outlet/views/outlet.php:7
+  laravel : perantara TambahPenandaKeamanan menambahkan nosniff, frame sama-sumber, CSP, dan menambal Cache-Control area privat
+  OK    Nosniff dikirim
+  OK    Kebijakan gambar memakai kepala Report-Only agar tampilan lama tidak patah
+  OK    Halaman tidak boleh ditanai situs lain
+  OK    Formulir hanya boleh dikirim ke situs sendiri
+  OK    Versi PHP tidak diumbar
+  OK    Kepala peladen dibersihkan sampai tingkat SAPI
+  OK    Peladen sungguhan tidak mengumbar versi PHP
+  OK    Bukti pembanding: native tidak mengirim satu pun kepala keamanan lewat PHP
+  OK    Area privat dilarang disimpan peramban maupun proksi
+  OK    Halaman publik tidak ikut dilarang menyimpan
+
+[11. Pembersihan data uji]
+  OK    Data uji tidak meninggalkan sisa
+  OK    Rantai audit tetap utuh setelah pembersihan
+
+=======================================================
+Lolos: 109 | Bermasalah: 0
+
+== UJI PHPUnit (php artisan test) ==
+
+   PASS  Tests\Unit\AturanSandiTest
+  ✓ sandi delapan karakter berhuruf dan berangka diterima                                                        0.26s  
+  ✓ sandi terlalu pendek ditolak dengan pesan indonesia                                                          0.02s  
+  ✓ sandi tanpa angka ditolak                                                                                    0.02s  
+  ✓ sandi hanya angka ditolak                                                                                    0.02s  
+  ✓ kolom kosong ditolak hanya bila halaman meminta                                                              0.02s  
+  ✓ pesan dapat disesuaikan untuk nama kolom lain                                                                0.02s  
+  ✓ sandi acak selalu lolos dan aman dibacakan lewat telepon                                                     0.04s  
+  ✓ petunjuk formulir memuat syarat utama                                                                        0.02s  
+
+   PASS  Tests\Unit\ChatPesananSaringTest
+  ✓ skrip dari konsumen tidak pernah dicetak sebagai tag                                                         0.04s  
+  ✓ percobaan penanganan event diredam                                                                           0.02s  
+  ✓ pemisah baris dan tebal dihidupkan kembali                                                                   0.02s  
+  ✓ gambar bukti beralamat https ditampilkan kembali                                                             0.02s  
+  ✓ skema url bukan http ditolak                                                                                 0.02s  
+  ✓ gambar beralamat relatif dibiarkan sebagai teks                                                              0.02s  
+  ✓ kutip dari pengirim dilepaskan sebelum dibersihkan                                                           0.02s  
+
+   PASS  Tests\Unit\JejakIntegritasTest
+  ✓ sidik bersifat pasti untuk isi yang sama                                                                     0.01s  
+  ✓ setiap isi mempengaruhi sidik
+  ✓ nilai null diperlakukan sama dengan teks kosong
+  ✓ isi berhuruf unik tidak dipecah oleh pengkodean
+
+   PASS  Tests\Unit\TransaksiPesananNomorTest
+  ✓ nomor dikenali walau gaya penulisannya berbeda with data set #0                                              0.03s  
+  ✓ nomor dikenali walau gaya penulisannya berbeda with data set #1                                              0.02s  
+  ✓ nomor dikenali walau gaya penulisannya berbeda with data set #2                                              0.02s  
+  ✓ nomor dikenali walau gaya penulisannya berbeda with data set #3                                              0.02s  
+  ✓ nomor dikenali walau gaya penulisannya berbeda with data set #4                                              0.02s  
+  ✓ nomor dikenali walau gaya penulisannya berbeda with data set #5                                              0.03s  
+  ✓ nomor dikenali walau gaya penulisannya berbeda with data set #6                                              0.02s  
+  ✓ nomor dikenali walau gaya penulisannya berbeda with data set #7                                              0.02s  
+  ✓ nomor dikenali walau gaya penulisannya berbeda with data set #8                                              0.02s  
+  ✓ nomor dikenali walau gaya penulisannya berbeda with data set #9                                              0.02s  
+  ✓ nomor dikenali walau gaya penulisannya berbeda with data set #10                                             0.02s  
+  ✓ nomor dikenali walau gaya penulisannya berbeda with data set #11                                             0.02s  
+  ✓ pesanan tanpa nomor pemilik ditolak mutlak                                                                   0.02s  
+
+   PASS  Tests\Feature\AuditRantaiTest
+  ✓ catatan baru selalu mengikuti baris terakhir                                                                 0.28s  
+  ✓ pengubahan isi baris terdeteksi oleh pemeriksaan                                                             0.03s  
+  ✓ penghapusan baris tengah terdeteksi sebagai cabut rantai                                                     0.03s  
+  ✓ penyisipan baris palsu antara dua baris terdeteksi                                                           0.03s  
+  ✓ peran dicatat dari area permintaan terakhir                                                                  0.10s  
+
+   PASS  Tests\Feature\CheckoutHargaTerverifikasiTest
+  ✓ harga dalam keranjang peramban dibuang dan diganti harga asli                                                0.06s  
+  ✓ jumlah melebihi stok ditolak dan stok tetap aman                                                             0.04s  
+  ✓ stok berkurang tepat sesuai porsi yang dibayar                                                               0.04s  
+  ✓ menu yang sudah tidak dijual ditolak dan total tetap bersih                                                  0.03s  
+  ✓ porsi nol dan satu keranjang kosong ditolak                                                                  0.03s  
+  ✓ metode bayar yang belum dipasang kuncinya ditolak                                                            0.05s  
+  ✓ outlet belum punya admin ditolak sebagai tempat mesan                                                        0.05s  
+  ✓ nomor pesanan dibuat unik dan mengandung tanggal                                                             0.06s  
+
+   PASS  Tests\Feature\KeamananHttpTest
+  ✓ setiap halaman publik mengirim penanda keamanan                                                              0.08s  
+  ✓ halaman panel dilarang disimpan oleh peramban                                                                0.06s  
+  ✓ formulir pengubah data ditolak tanpa token csrf                                                              0.04s  
+  ✓ token sesi sendiri diterima dan token carangan ditolak                                                       0.03s  
+  ✓ hanya webhook gerbang bayar yang kecuali dari csrf                                                           0.04s  
+  ✓ alamat panel yang belum masuk dialihkan ke halaman masuk                                                     0.04s  
+  ✓ percobaan login keenam dalam satu menit diblokir                                                             1.08s  
+  ✓ akun palsu tidak membuka sesi dan tidak mengumbar rancangan inti                                             0.23s  
+  ✓ penolakan login ikut tercatat pada rantai audit                                                              0.24s  
+
+   PASS  Tests\Feature\LacakPesananTest
+  ✓ riwayat hanya mengeluarkan pesanan dengan nomor yang dibawa                                                  0.04s  
+  ✓ halaman detail menolak penonton bukan pemilik                                                                0.04s  
+  ✓ pemantauan status langsung ikut dijaga                                                                       0.05s  
+  ✓ chat tidak bisa disusupkan ke pesanan orang lain                                                             0.04s  
+  ✓ sisipan sql di formulir lacak tidak membawa data siapa pun                                                   0.05s  
+  ✓ skrip di isi chat tidak dicetak di halaman lacak                                                             0.04s  
+  ✓ nomor pesanan yang tidak ada menghasilkan galat tanpa bocor isi                                              0.03s  
+
+   PASS  Tests\Feature\WebhookPembayaranTest
+  ✓ muatan tanpa tanda tangan ditolak dan uang tetap belum sah                                                   0.04s  
+  ✓ tanda tangan carangan ditolak                                                                                0.04s  
+  ✓ nilai uang dalam muatan tidak boleh dipakai mengubah total                                                   0.04s  
+  ✓ tanda tangan sah mengubah status menjadi lunas                                                               0.04s  
+  ✓ nomor pesanan asing ditolak sebelum tanda tangan diperiksa                                                   0.04s  
+  ✓ tanpa kunci webhook seluruh muatan ditolak                                                                   0.04s  
+  ✓ penolakan webhook meninggalkan jejak audit                                                                   0.04s  
+  ✓ tanda tangan sah disimpan tanpa membawa kunci rahasia                                                        0.04s  
+
+  Tests:    69 passed (435 assertions)
+  Duration: 4.76s
+
+
+== PEMERIKSAAN RANTAI AUDIT (php artisan audit:periksa) ==
+Rantai utuh: 207 baris log cocok dengan sidiknya.

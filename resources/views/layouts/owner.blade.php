@@ -149,7 +149,7 @@
                 e.preventDefault();
                 Swal.fire({
                     title: 'Yakin?',
-                    text: 'Data yang diproses tidak bisa dibatalkan.',
+                    text: form.dataset.pesan || 'Data yang diproses tidak bisa dibatalkan.',
                     icon: 'warning',
                     showCancelButton: true,
                     confirmButtonColor: '#d33',

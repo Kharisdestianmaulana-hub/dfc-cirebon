@@ -26,53 +26,53 @@
           <mxGeometry x="60" y="260" width="1280" height="560" as="geometry" />
         </mxCell>
 
-        <mxCell id="router" value="Router&lt;br&gt;routes/web.php&lt;br&gt;78 route bernama" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
+        <mxCell id="router" value="Router&lt;br&gt;routes/web.php&lt;br&gt;88 route aplikasi" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
           <mxGeometry x="120" y="310" width="200" height="80" as="geometry" />
         </mxCell>
 
-        <mxCell id="middleware" value="Middleware&lt;br&gt;jaga.outlet | jaga.gudang&lt;br&gt;jaga.mitra | jaga.owner&lt;br&gt;VerifyCsrfToken" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
+        <mxCell id="middleware" value="Middleware&lt;br&gt;jaga.outlet | jaga.gudang | jaga.mitra | jaga.owner&lt;br&gt;VerifyCsrfToken (webhook bayar dikecualikan)&lt;br&gt;TambahPenandaKeamanan | Throttle dfc-login, dfc-sandi" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
           <mxGeometry x="380" y="310" width="240" height="80" as="geometry" />
         </mxCell>
 
-        <mxCell id="controller" value="Controller&lt;br&gt;HomeController, MenuController, LokasiController,&lt;br&gt;ProfilController, KemitraanController, PesananController,&lt;br&gt;TrackingController, GudangController, OutletController,&lt;br&gt;MitraController, OwnerController" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#059669;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
+        <mxCell id="controller" value="Controller&lt;br&gt;HomeController, MenuController, LokasiController, ProfilController,&lt;br&gt;KemitraanController, PesananController, PembayaranController,&lt;br&gt;TrackingController, GantiSandiController, GudangController,&lt;br&gt;OutletController, MitraController, OwnerController" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#059669;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
           <mxGeometry x="680" y="310" width="300" height="100" as="geometry" />
         </mxCell>
 
-        <mxCell id="layanan" value="Layanan&lt;br&gt;LayananOwner, BantuanTanggal" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
+        <mxCell id="layanan" value="Layanan dan Pendukung&lt;br&gt;LayananPembayaran, LayananNotifikasi, LayananSandi, LayananStok&lt;br&gt;AturanSandi, BantuanTanggal, JejakIntegritas" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
           <mxGeometry x="1040" y="310" width="240" height="80" as="geometry" />
         </mxCell>
 
-        <mxCell id="model" value="Model Eloquent (16 model)&lt;br&gt;Lokasi, Menu, StokOutlet, PengaturanToko, TransaksiPesanan,&lt;br&gt;PenjualanHarian, LaporanKeuangan, StokGudang, RiwayatStok,&lt;br&gt;RequestStok, LogAktivitas, PengajuanMitra, AkunMitra,&lt;br&gt;ProfilPerusahaan, AdminGudang, AdminOutlet" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe4e6;strokeColor=#dc2626;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
+        <mxCell id="model" value="Model Eloquent (20 model)&lt;br&gt;Lokasi, Menu, StokOutlet, PengaturanToko, TransaksiPesanan,&lt;br&gt;PenjualanHarian, LaporanKeuangan, StokGudang, RiwayatStok,&lt;br&gt;RequestStok, LogAktivitas, PengajuanMitra, AkunMitra,&lt;br&gt;ProfilPerusahaan, AdminGudang, AdminOutlet, AkunOwner,&lt;br&gt;ChatPesanan, TransaksiPembayaran, NotifikasiKeluar" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe4e6;strokeColor=#dc2626;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
           <mxGeometry x="120" y="440" width="420" height="130" as="geometry" />
         </mxCell>
 
-        <mxCell id="blade" value="View Blade (42 berkas)&lt;br&gt;layouts: publik, gudang, owner, owner_sidebar&lt;br&gt;publik, publik/pesanan, publik/tracking,&lt;br&gt;gudang, outlet, mitra, owner" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#cffafe;strokeColor=#0891b2;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
+        <mxCell id="blade" value="View Blade (48 berkas)&lt;br&gt;layouts, publik (11), gudang (3), outlet (5), mitra (2),&lt;br&gt;owner (16), partials, errors (404, 419, 429, 500)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#cffafe;strokeColor=#0891b2;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
           <mxGeometry x="580" y="440" width="300" height="130" as="geometry" />
         </mxCell>
 
-        <mxCell id="guard" value="Auth Guard (config/auth.php)&lt;br&gt;web | outlet | gudang | mitra" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
+        <mxCell id="guard" value="Auth Guard (config/auth.php)&lt;br&gt;owner | outlet | gudang | mitra" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
           <mxGeometry x="920" y="440" width="360" height="80" as="geometry" />
         </mxCell>
 
-        <mxCell id="config" value="Konfigurasi&lt;br&gt;config/dfc.php: owner_username, owner_password,&lt;br&gt;wa_admin, batas_stok_kritis, maks_gambar_kb&lt;br&gt;.env: APP_LOCALE=id, APP_TIMEZONE=Asia/Jakarta" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
+        <mxCell id="config" value="Konfigurasi&lt;br&gt;config/dfc.php: wa_admin, batas_stok_kritis, maks_gambar_kb,&lt;br&gt;midtrans.*, notifikasi.*, jeda_realtime_detik&lt;br&gt;.env: APP_LOCALE=id, APP_TIMEZONE=Asia/Jakarta, DFC_OWNER_USERNAME" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
           <mxGeometry x="120" y="620" width="420" height="110" as="geometry" />
         </mxCell>
 
-        <mxCell id="migrasi" value="Migrasi dan Seeder&lt;br&gt;19 migrasi, DatabaseSeeder" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
+        <mxCell id="migrasi" value="Migrasi dan Seeder&lt;br&gt;32 migrasi, DatabaseSeeder, DataAsliSeeder, AkunOwnerSeeder" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
           <mxGeometry x="580" y="620" width="300" height="80" as="geometry" />
         </mxCell>
 
-        <mxCell id="uji" value="Skrip Uji&lt;br&gt;uji_paritas.php, uji_fungsional.php" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
+        <mxCell id="uji" value="Skrip Uji (tests/skrip)&lt;br&gt;10 suite fungsional dan keamanan (394 pemeriksaan),&lt;br&gt;uji_asap, uji_asap_auth, pemeriksa-cakupan" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;fontSize=11;fontColor=#111827;" vertex="1" parent="1">
           <mxGeometry x="920" y="620" width="360" height="80" as="geometry" />
         </mxCell>
 
         <mxCell id="lap_data" value="Lapisan Data" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#94a3b8;dashed=1;fontSize=14;fontStyle=1;fontColor=#1f2937;verticalAlign=top;spacingTop=8;" vertex="1" parent="1">
           <mxGeometry x="60" y="860" width="1280" height="150" as="geometry" />
         </mxCell>
-        <mxCell id="db" value="MySQL&lt;br&gt;dfc_db&lt;br&gt;26 tabel" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontSize=12;fontColor=#111827;" vertex="1" parent="1">
+        <mxCell id="db" value="MariaDB&lt;br&gt;dfc_db&lt;br&gt;27 tabel" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontSize=12;fontColor=#111827;" vertex="1" parent="1">
           <mxGeometry x="380" y="905" width="220" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="storage" value="Penyimpanan Berkas&lt;br&gt;public/assets/img/owner" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontSize=12;fontColor=#111827;" vertex="1" parent="1">
+        <mxCell id="storage" value="Penyimpanan Berkas&lt;br&gt;public/assets/img (gambar menu dan QRIS)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontSize=12;fontColor=#111827;" vertex="1" parent="1">
           <mxGeometry x="700" y="905" width="240" height="80" as="geometry" />
         </mxCell>
 

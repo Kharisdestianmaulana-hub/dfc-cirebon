@@ -29,6 +29,10 @@
         @if ($errors->any())
             <p class="error"><i class="ph-bold ph-warning-circle"></i> {{ $errors->first('login') }}</p>
         @endif
+        {{-- Pesan keberhasilan, misalnya setelah ganti kata sandi --}}
+        @if (session('sukses'))
+            <p class="sukses" style="color:#1b7e3f; font-size:14px;"><i class="ph-bold ph-check-circle"></i> {{ session('sukses') }}</p>
+        @endif
     </div>
 </body>
 </html>

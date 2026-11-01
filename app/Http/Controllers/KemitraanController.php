@@ -42,7 +42,7 @@ class KemitraanController extends Controller
         // Normalisasi nomor WhatsApp: 08xxx menjadi 628xxx.
         $whatsapp = trim($dataValid['whatsapp']);
         if (str_starts_with($whatsapp, '0')) {
-            $whatsapp = '62' . substr($whatsapp, 1);
+            $whatsapp = '62'.substr($whatsapp, 1);
         }
 
         PengajuanMitra::query()->create([

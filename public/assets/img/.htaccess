@@ -1,0 +1,16 @@
+# Folder ini hanya boleh menyimpan gambar hasil unggahan pemilik.
+# Walaupun nama berkas sudah disusun ulang memakai ekstensi gambar di dalam
+# kode aplikasi, aturan di bawah menutup kemungkinan peladen menafsirkan isi
+# folder ini sebagai skrip yang boleh dijalankan.
+Options -ExecCGI -Indexes
+RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .php8 .phar .cgi .pl .py
+RemoveType .php .phtml .php3 .php4 .php5 .php7 .php8 .phar
+AddType text/plain .php .phtml .php3 .php4 .php5 .php7 .php8 .phar
+
+<IfModule mod_php8.c>
+    php_flag engine off
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine Off
+</IfModule>

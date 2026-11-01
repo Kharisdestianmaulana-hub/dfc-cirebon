@@ -1,75 +1,128 @@
 LISENSI PERANGKAT LUNAK
-Aplikasi DFC Cirebon (Dexpress Fried Chicken)
+Proyek DFC Cirebon (Dexpress Fried Chicken)
+Berkas lisensi untuk folder laravel/ (versi Laravel)
 
-Hak Cipta (c) 2026 DFC Cirebon dan Universitas Catur Insan Cendekia
-Seluruh hak cipta dilindungi undang-undang.
+Naskah ini isinya sama dengan berkas LICENSE di akar monorepo kerja
+kelompok. Satu pemberi lisensi yang sama mengatur folder laravel/ dan
+folder native/, sehingga ketentuan di bawah berlaku untuk keduanya.
 
---------------------------------------------------------------------------
-1. PENERIMA LISENSI
---------------------------------------------------------------------------
+Hak Cipta (c) 2026 Kelompok 1 Pemrograman Berorientasi Objek,
+Teknik Informatika, Universitas Catur Insan Cendekia, bersama
+DFC Cirebon (Dexpress Fried Chicken).
 
-Perangkat lunak ini dikembangkan dan dimiliki bersama oleh:
+SELURUH HAK CIPTA DILINDUNGI UNDANG-UNDANG.
+PERANGKAT LUNAK INI BUKAN PERANGKAT LUNAK TERBUKA (NOT OPEN SOURCE).
 
-  a. DFC Cirebon (Dexpress Fried Chicken)
-     Sebagai pemilik sistem usaha dan pemegang kepentingan atas
-     aplikasi manajemen restoran ini.
 
-  b. Universitas Catur Insan Cendekia (UCIC)
-     Sebagai institusi pendidikan yang menaungi penyusunan perangkat
-     lunak ini untuk keperluan akademik.
+==========================================================================
+1. STATUS LISENSI
+==========================================================================
 
---------------------------------------------------------------------------
-2. HAK YANG DIBERIKAN
---------------------------------------------------------------------------
+Perangkat lunak ini berlisensi TERTUTUP (closed source) dan merupakan
+milik pribadi bersama kelompok penyusun, sebagaimana tercantum pada
+butir 8, dengan DFC Cirebon sebagai pemilik sistem usaha dan Universitas
+Catur Insan Cendekia sebagai institusi tempat karya ini disusun.
 
-Dengan lisensi ini, diberikan hak yang tidak eksklusif dan tidak dapat
-dipindahkan kepada pihak yang memperoleh perangkat lunak ini, untuk:
+Repositori ini dapat diakses publik semata-mata untuk keperluan penilaian
+akademik, pemeriksaan keaslian tugas, dan portofolio kelompok. Akses
+publik tersebut TIDAK mengubah status lisensi menjadi sumber terbuka dan
+TIDAK memberikan hak apa pun kepada pihak lain di luar yang disebutkan
+pada butir 3.
 
-  a. Menggunakan perangkat lunak ini untuk keperluan operasional
-     DFC Cirebon.
 
-  b. Menggunakan perangkat lunak ini sebagai bahan pembelajaran dan
-     rujukan akademik di lingkungan Universitas Catur Insan Cendekia.
+==========================================================================
+2. LINGKUP
+==========================================================================
 
-  c. Menyalin perangkat lunak ini untuk keperluan arsip dan pencadangan.
+Lisensi ini mengatur seluruh isi repositori, meliputi:
 
-  d. Mengubah dan menyesuaikan perangkat lunak ini sesuai kebutuhan
-     internal pemiliknya.
+  a. Kode sumber versi Laravel pada folder `laravel/`.
+  b. Kode sumber versi PHP native pada folder `native/`.
+  c. Skema dan isi basis data, termasuk berkas migrasi dan pengisi data.
+  d. Dokumentasi, diagram, spesifikasi kebutuhan, dan tangkapan layar.
+  e. Nama, logo, merek, dan data usaha DFC Cirebon yang dipakai pada
+     aplikasi, yang haknya tetap berada pada DFC Cirebon.
 
---------------------------------------------------------------------------
-3. PEMBATASAN
---------------------------------------------------------------------------
 
-Tanpa izin tertulis dari pemegang hak cipta, penerima lisensi dilarang:
+==========================================================================
+3. HAK YANG DIBERIKAN
+==========================================================================
 
-  a. Menjual, menyewakan, atau mengalihkan perangkat lunak ini untuk
-     memperoleh keuntungan komersial.
+Hak memakai perangkat lunak ini diberikan secara terbatas dan tidak
+eksklusif hanya kepada:
 
-  b. Menghapus atau mengubah pemberitahuan hak cipta yang tercantum
-     pada berkas kode sumber maupun dokumentasi.
+  a. DFC Cirebon (Dexpress Fried Chicken), untuk menjalankan aplikasi
+     sebagai bagian dari kegiatan usahanya.
 
-  c. Mengklaim perangkat lunak ini sebagai karya pihak lain tanpa
-     menyebutkan pemilik aslinya.
+  b. Universitas Catur Insan Cendekia beserta dosen dan penguji, untuk
+     menilai, memeriksa, dan mengajarkan karya ini sebagai bahan
+     pembelajaran di lingkungan institusi tersebut.
 
-  d. Mendistribusikan perangkat lunak ini sebagai produk miliknya
-     sendiri tanpa izin tertulis.
+  c. Kelompok penyusun, untuk memelihara, memperbaiki, dan
+     mengembangkan lanjut karya miliknya sendiri.
 
---------------------------------------------------------------------------
-4. ATRIBUSI
---------------------------------------------------------------------------
+Pihak di luar tiga butir di atas tidak memperoleh hak apa pun tanpa
+persetujuan tertulis terlebih dahulu dari ketua kelompok penyusun.
 
-Setiap penggunaan, kutipan, atau pengembangan turunan wajib
+
+==========================================================================
+4. LARANGAN
+==========================================================================
+
+Tanpa izin tertulis, dilarang melakukan:
+
+  a. Menjual, menyewakan, mematenkan, atau mengalihkan perangkat lunak
+     ini maupun sebagian bagiannya untuk keuntungan komersial.
+
+  b. Menggandakan, menyebarluaskan, atau menerbitkan ulang kode,
+     dokumentasi, maupun diagram di luar keperluan penilaian akademik.
+
+  c. Memodifikasi atau membuat karya turunan untuk dipakai oleh pihak
+     lain.
+
+  d. Menghapus atau mengubah pemberitahuan hak cipta dan nama penyusun
+     pada berkas mana pun.
+
+  e. Mengklaim karya ini, sebagian maupun seluruhnya, sebagai hasil
+     karya pihak lain.
+
+  f. Menggunakan nama, logo, atau merek DFC Cirebon untuk usaha yang
+     tidak berhubungan, karena hak atas merek tersebut berdiri sendiri
+     dan tetap milik DFC Cirebon.
+
+
+==========================================================================
+5. ATRIBUTI
+==========================================================================
+
+Setiap penggunaan yang diizinkan, kutipan, atau rujukan wajib
 mencantumkan atribusi sebagai berikut:
 
-  "Aplikasi DFC Cirebon, dikembangkan oleh DFC Cirebon bersama
-   Universitas Catur Insan Cendekia."
+  "Aplikasi Manajemen Restoran DFC Cirebon, dikembangkan oleh Kelompok 1
+   Mata Kuliah Pemrograman Berorientasi Objek, Teknik Informatika,
+   Universitas Catur Insan Cendekia, bersama DFC Cirebon."
 
---------------------------------------------------------------------------
-5. KOMPONEN PIHAK KETIGA
---------------------------------------------------------------------------
+
+==========================================================================
+6. DATA PRIBADI DAN RAHASIA
+==========================================================================
+
+Berkas konfigurasi lingkungan `.env`, berisi kunci aplikasi dan kredensial
+akun, tidak ikut dibagikan bersama repositori ini. Demikian pula hasil
+cadangan basis data yang memuat data pelanggan.
+
+Siapa pun yang menemukan kredensial atau data pribadi di dalam berkas yang
+terbit secara tidak sengaja wajib segera memberitahukannya kepada kelompok
+penyusun dan tidak menyebarkannya lebih lanjut.
+
+
+==========================================================================
+7. KOMPONEN PIHAK KETIGA
+==========================================================================
 
 Perangkat lunak ini dibangun di atas kerangka kerja dan pustaka pihak
-ketiga yang tunduk pada lisensi masing-masing:
+ketiga yang tunduk pada lisensinya masing-masing. Ketentuan pada bagian ini
+berlaku terpisah dan tidak mengubah syarat lisensi utama di atas.
 
   a. Laravel Framework
      Lisensi MIT, hak cipta Taylor Otwell.
@@ -103,31 +156,37 @@ ketiga yang tunduk pada lisensi masing-masing:
      Lisensi SIL Open Font License 1.1.
      https://fonts.google.com
 
-Ketentuan pada butir 5 ini berlaku terpisah dan tidak mengubah syarat
-serta ketentuan lisensi utama perangkat lunak ini.
 
---------------------------------------------------------------------------
-6. PENAFIAN JAMINAN
---------------------------------------------------------------------------
+==========================================================================
+8. PENYUSUN
+==========================================================================
 
-PERANGKAT LUNAK INI DISEDIAKAN SEBAGAIMANA ADANYA TANPA JAMINAN DALAM
-BENTUK APA PUN, BAIK TERSURAT MAUPUN TERSIRAT. PEMEGANG HAK CIPTA TIDAK
-BERTANGGUNG JAWAB ATAS KERUGIAN YANG TIMBUL AKIBAT PENGGUNAAN PERANGKAT
-LUNAK INI.
+Kelompok 1, Mata Kuliah Pemrograman Berorientasi Objek, Semester 3,
+Program Studi Teknik Informatika, Universitas Catur Insan Cendekia, 2026.
 
---------------------------------------------------------------------------
-7. PENYUSUN
---------------------------------------------------------------------------
+  No  Nama                          Peran            NIM
+  --- ---------------------------   --------------   -------------
+  1   Muhammad Arif Triyana         Ketua Kelompok   20251020011
+  2   Nanda Putra Hartono           Wakil Ketua      20251020014
+  3   Kharis Destian Maulana        Anggota          20251020018
+  4   Andra Oktariza Ramadhan       Anggota          20251020015
+  5   Radhitya Hafif                Anggota          202510020004
 
-Nama       : Muhammad Arif Triyana
-Nomor Induk: 20251020011
-Program    : Teknik Informatika
-Institusi  : Universitas Catur Insan Cendekia
-Tahun      : 2026
 
---------------------------------------------------------------------------
-8. KONTAK
---------------------------------------------------------------------------
+==========================================================================
+9. PENAFIAN JAMINAN
+==========================================================================
 
-Pertanyaan mengenai lisensi ini dapat disampaikan kepada DFC Cirebon
-melalui kanal resmi yang tercantum pada aplikasi.
+PERANGKAT LUNAK INI DISEDIAKAN SEBAGAIMANA ADANYA, TANPA JAMINAN DALAM
+BENTUK APA PUN, BAIK TERSURAT MAUPUN TERSIRAT. PEMEGANG HAK CIPTA DAN
+PARA PENYUSUN TIDAK BERTANGGUNG JAWAB ATAS KERUGIAN YANG TIMBUL AKIBAT
+PENGGUNAAN PERANGKAT LUNAK INI.
+
+
+==========================================================================
+10. PERMINTAAN IZIN
+==========================================================================
+
+Permintaan izin memakai, mengutip, atau mengembangkan lanjut karya ini
+disampaikan kepada ketua kelompok penyusun melalui kanal resmi DFC Cirebon
+yang tercantum pada aplikasi, atau melalui akun GitHub repository ini.

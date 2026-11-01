@@ -32,7 +32,9 @@ CREATE TABLE admin_gudang (
     password  VARCHAR(255) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-INSERT INTO admin_gudang (id, username, password) VALUES (1, 'gudang', 'gudang123');
+-- Sandi aslinya sengaja disensor: berkas ini hanya membuktikan native
+-- menyimpan teks biasa, bukan menyebar kredensial yang masih terpakai.
+INSERT INTO admin_gudang (id, username, password) VALUES (1, 'gudang', '***');
 
 -- ---------------------------------------------------------------------
 -- 3. lokasi : data outlet/kemitraan/pusat beserta koordinat peta

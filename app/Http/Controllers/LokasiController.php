@@ -18,23 +18,29 @@ class LokasiController extends Controller
         // Ambil seluruh lokasi dengan urutan kategori: Pusat, Outlet, Mitra.
         $lokasi = Lokasi::query()->urutKategori()->get();
 
-        // Siapkan data peta, hanya lokasi yang punya koordinat lengkap.
-        $dataLokasi = $lokasi
-            ->filter(fn (Lokasi $item) => ! empty($item->latitude) && ! empty($item->longitude))
-            ->map(fn (Lokasi $item) => [
-                'category' => $item->kategori,
-                'name' => $item->nama,
-                'address' => $item->alamat,
-                'lat' => $item->latitude,
-                'lng' => $item->longitude,
-            ])
-            ->values()
-            ->all();
+        // Seluruh lokasi masuk daftar. Yang belum punya koordinat tetap dapat
+        // ditampilkan karena tautan arahnya memakai teks pencarian peta.
+        $dataLokasi = $lokasi->map(fn (Lokasi $item) => [
+            'category' => $item->kategori,
+            'name' => $item->nama,
+            'address' => $item->alamat,
+            'lat' => $this->koordinat($item->latitude),
+            'lng' => $this->koordinat($item->longitude),
+            'route' => $item->tautan_arah ?? '',
+        ])->values()->all();
 
         return view('publik.lokasi', [
             'judul' => 'Lokasi - DFC Cirebon',
             'lokasi' => $lokasi,
-            'lokasiJson' => json_encode($dataLokasi),
+            'dataLokasi' => $dataLokasi,
         ]);
+    }
+
+    /**
+     * Mengubah teks koordinat menjadi angka, atau null bila belum diisi.
+     */
+    private function koordinat(?string $nilai): ?float
+    {
+        return $nilai === null || $nilai === '' ? null : (float) $nilai;
     }
 }

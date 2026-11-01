@@ -35,7 +35,7 @@
                 <input type="text" name="username" placeholder="cth: cabangbaru" required>
 
                 <label>Password Login</label>
-                <input type="text" name="password" placeholder="Password karyawan" required>
+                <input type="text" name="password" placeholder="Password karyawan, minimal 8 karakter dengan huruf dan angka" required>
 
                 <label>Nomor Telepon</label>
                 <input type="text" name="telepon" placeholder="cth: 62812xxxx" required>
@@ -49,7 +49,7 @@
         {{-- Formulir edit data outlet aktif --}}
         <div class="owner-card owner-form">
             <h3 style="margin-top:0;">Edit Data Outlet</h3>
-            <p style="color:#666; font-size:13px; margin-top:-6px; margin-bottom:20px;">Update nomor telepon atau reset password akun karyawan.</p>
+            <p style="color:#666; font-size:13px; margin-top:-6px; margin-bottom:20px;">Update nomor telepon, nomor WhatsApp kabar pedagang, atau reset password akun karyawan.</p>
 
             <form method="POST" action="{{ route('owner.outlet_karyawan.update') }}">
                 @csrf
@@ -59,6 +59,7 @@
                     @foreach ($outletAktif as $outlet)
                         <option value="{{ $outlet->id }}"
                                 data-telp="{{ $outlet->telepon ?? '' }}"
+                                data-wa="{{ $nomorKabar[$outlet->username_admin] ?? '' }}"
                                 data-user="{{ $outlet->username_admin ?? '' }}">
                             {{ $outlet->nama }}
                         </option>
@@ -70,8 +71,11 @@
                 <label>Nomor Telepon</label>
                 <input type="text" name="telepon_edit" id="telpEditOutlet" placeholder="Nomor telepon outlet" required>
 
+                <label>Nomor WhatsApp untuk Kabar Pedagang</label>
+                <input type="text" name="nomor_wa_edit" id="waEditOutlet" placeholder="08xxxxxxxxxx, kosongkan bila tidak mau dikabari">
+
                 <label>Ganti Password</label>
-                <input type="text" name="password_edit" placeholder="Opsional, isi jika ingin reset password">
+                <input type="text" name="password_edit" placeholder="Opsional, isi jika ingin reset password (minimal 8 karakter dengan huruf dan angka)">
 
                 <button type="submit" class="owner-btn owner-btn-edit" style="width:100%; justify-content:center;">
                     <i class="ph-bold ph-floppy-disk"></i> Update Data
@@ -82,11 +86,12 @@
 </div>
 
 <script>
-    // Isi otomatis telepon dan username saat outlet dipilih.
+    // Isi otomatis telepon, nomor kabar, dan username saat outlet dipilih.
     function isiFormOutlet() {
         const select = document.getElementById('pilihEditOutlet');
         const option = select.options[select.selectedIndex];
         document.getElementById('telpEditOutlet').value = option.getAttribute('data-telp') || '';
+        document.getElementById('waEditOutlet').value = option.getAttribute('data-wa') || '';
         document.getElementById('userLamaOutlet').value = option.getAttribute('data-user') || '';
     }
 </script>

@@ -54,9 +54,14 @@
                         <a class="nav-link {{ request()->routeIs('gudang.riwayat') ? 'active fw-bold' : '' }}" href="{{ route('gudang.riwayat') }}">Riwayat</a>
                     </li>
                     <li class="nav-item ms-lg-3 mt-2 mt-lg-0">
-                        <a class="btn btn-light btn-sm text-danger fw-bold rounded-pill px-3" href="{{ route('gudang.logout') }}" onclick="return confirm('Yakin ingin keluar?');">
-                            <i class="fas fa-sign-out-alt me-1"></i> Keluar
-                        </a>
+                        {{-- Rute keluar hanya menerima POST, jadi pakai form supaya tidak 405 --}}
+                        <form method="POST" action="{{ route('gudang.logout') }}" class="d-inline"
+                              onsubmit="return confirm('Yakin ingin keluar?');">
+                            @csrf
+                            <button type="submit" class="btn btn-light btn-sm text-danger fw-bold rounded-pill px-3">
+                                <i class="fas fa-sign-out-alt me-1"></i> Keluar
+                            </button>
+                        </form>
                     </li>
                 </ul>
             </div>

@@ -21,6 +21,8 @@
                     <th>No</th>
                     <th>Foto</th>
                     <th>Nama Menu</th>
+                    <th>Kategori</th>
+                    <th>Pemilik</th>
                     <th>Harga</th>
                     <th>Aksi</th>
                 </tr>
@@ -28,7 +30,7 @@
             <tbody>
                 @if ($menu->isEmpty())
                     <tr>
-                        <td colspan="5" style="text-align:center; color:#999; padding:30px;">Belum ada data menu.</td>
+                        <td colspan="7" style="text-align:center; color:#999; padding:30px;">Belum ada data menu.</td>
                     </tr>
                 @endif
 
@@ -44,13 +46,19 @@
                         <td>{{ $no++ }}</td>
                         <td><img src="{{ $imgSrc }}" class="img-thumb" alt="{{ $item->nama }}"></td>
                         <td style="font-weight:700;">{{ $item->nama }}</td>
+                        <td>
+                            <span class="native-status {{ $item->kategori ? 'status-aman' : 'status-pending' }}">{{ $item->kategori ?: 'belum dipilih' }}</span>
+                        </td>
+                        <td style="font-size:12px; color:#666;">
+                            <i class="ph-bold ph-tag"></i> {{ $item->pemilik_menu ?: 'pusat' }}
+                        </td>
                         <td>Rp {{ number_format($item->harga, 0, ',', '.') }}</td>
                         <td>
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                                 <a href="{{ route('owner.menu.form', ['id' => $item->id]) }}" class="btn btn-edit">
                                     <i class="ph-bold ph-pencil-simple"></i> Edit
                                 </a>
-                                <form action="{{ route('owner.menu.hapus', ['id' => $item->id]) }}" method="POST" class="form-hapus-menu" style="display:inline;">
+                                <form action="{{ route('owner.menu.hapus', ['id' => $item->id]) }}" method="POST" class="form-confirm" data-pesan="Menu {{ $item->nama }} beserta baris stoknya akan dihapus." style="display:inline;">
                                     @csrf
                                     <button type="submit" class="btn btn-del">
                                         <i class="ph-bold ph-trash"></i> Hapus
@@ -64,25 +72,4 @@
         </table>
     </div>
 </div>
-
-<script>
-    // Konfirmasi hapus menu memakai SweetAlert2.
-    document.querySelectorAll('.form-hapus-menu').forEach((form) => {
-        form.addEventListener('submit', function(event) {
-            event.preventDefault();
-            Swal.fire({
-                title: 'Yakin hapus menu?',
-                text: 'Data yang dihapus tidak bisa dikembalikan.',
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d33',
-                cancelButtonColor: '#6c757d',
-                confirmButtonText: 'Ya, hapus',
-                cancelButtonText: 'Batal'
-            }).then((result) => {
-                if (result.isConfirmed) form.submit();
-            });
-        });
-    });
-</script>
 @endsection

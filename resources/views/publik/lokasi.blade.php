@@ -57,12 +57,11 @@
         </div>
     </div>
 
-@include('layouts.publik_footer')
-
+{{-- Skrip dipetak lebih dulu, lalu footer menutup halaman dan mencetak tumpukan skrip --}}
 @push('skrip')
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
-        const locations = {!! $lokasiJson !!};
+        const locations = @json($dataLokasi);
         const map = L.map('map').setView([-6.732023, 108.552316], 13);
 
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
@@ -70,44 +69,67 @@
         const listContainer = document.getElementById('locationList');
         const markers = [];
 
+        // Semua sisipan data memakai textContent, bukan innerHTML, supaya nama
+        // atau alamat lokasi berisi tanda kurung sudut tetap tampil sebagai teks.
+        function buat(label, kelas, isi) {
+            const el = document.createElement(label);
+            if (kelas) el.className = kelas;
+            el.textContent = isi ?? '';
+            return el;
+        }
+
         function renderLocations(data) {
             listContainer.innerHTML = "";
             markers.forEach(m => map.removeLayer(m));
             markers.length = 0;
 
-            if(data.length === 0) {
-                listContainer.innerHTML = "<div style='padding:20px; text-align:center; color:#666;'>Belum ada data lokasi.</div>";
+            if (data.length === 0) {
+                listContainer.appendChild(buat('div', null, 'Belum ada data lokasi.'));
                 return;
             }
 
-            data.forEach((loc, index) => {
-                const marker = L.marker([loc.lat, loc.lng]).addTo(map);
-                marker.bindPopup(`<b>${loc.name}</b><br>${loc.address}`);
-                markers.push(marker);
+            data.forEach((loc) => {
+                const punyaTitik = loc.lat !== null && loc.lng !== null;
+                let marker = null;
+
+                if (punyaTitik) {
+                    marker = L.marker([loc.lat, loc.lng]).addTo(map);
+
+                    const isiPopup = document.createElement('div');
+                    isiPopup.appendChild(buat('b', null, loc.name));
+                    isiPopup.appendChild(document.createElement('br'));
+                    isiPopup.appendChild(document.createTextNode(loc.address ?? ''));
+                    marker.bindPopup(isiPopup);
+
+                    markers.push(marker);
+                }
 
                 const item = document.createElement('div');
                 item.className = 'location-item';
-                let badgeClass = `tag-${loc.category}`;
+                item.appendChild(buat('span', 'tag tag-' + loc.category, loc.category));
+                item.appendChild(buat('div', 'loc-name', loc.name));
+                item.appendChild(buat('div', 'loc-addr', loc.address));
 
-                const gmapsLink = `https://www.google.com/maps/dir/?api=1&destination=${loc.lat},${loc.lng}`;
-
-                item.innerHTML = `
-                    <span class="tag ${badgeClass}">${loc.category}</span>
-                    <div class="loc-name">${loc.name}</div>
-                    <div class="loc-addr">${loc.address}</div>
-                    <a href="${gmapsLink}" target="_blank" class="btn-maps">
-                        <i class="fa-solid fa-diamond-turn-right"></i> Rute
-                    </a>
-                `;
+                // Rute hanya ditampilkan bila ada tautan yang sah, dan hanya
+                // alamat https yang dipakai agar tidak bisa diisi skrip.
+                if (loc.route && loc.route.startsWith('https://')) {
+                    const rute = buat('a', 'btn-maps', 'Rute');
+                    rute.href = loc.route;
+                    rute.target = '_blank';
+                    rute.rel = 'noopener';
+                    item.appendChild(rute);
+                }
 
                 item.addEventListener('click', function() {
                     document.querySelectorAll('.location-item').forEach(el => el.classList.remove('active'));
                     this.classList.add('active');
 
-                    map.flyTo([loc.lat, loc.lng], 16, { duration: 1.5 });
-                    marker.openPopup();
+                    if (marker) {
+                        map.flyTo([loc.lat, loc.lng], 16, { duration: 1.5 });
+                        marker.openPopup();
+                    }
 
-                    if(window.innerWidth <= 768) {
+                    if (window.innerWidth <= 768) {
                         document.querySelector('.dfc-locator-container').scrollIntoView({ behavior: 'smooth' });
                     }
                 });
@@ -117,7 +139,7 @@
 
         function filterList() {
             const query = document.getElementById('searchInput').value.toLowerCase();
-            const filtered = locations.filter(loc => loc.name.toLowerCase().includes(query) || (loc.address || '').toLowerCase().includes(query));
+            const filtered = locations.filter(loc => (loc.name || '').toLowerCase().includes(query) || (loc.address || '').toLowerCase().includes(query));
             renderLocations(filtered);
         }
 
@@ -125,4 +147,6 @@
         renderLocations(locations);
     </script>
 @endpush
+
+@include('layouts.publik_footer')
 @endsection

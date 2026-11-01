@@ -134,10 +134,10 @@
 
                     <div style="width: 100%; max-width: 200px; text-align: right;">
                         {{-- Tombol menuju struk pesanan yang sudah selesai --}}
-                        <form action="{{ route('pesanan.struk') }}" method="GET" style="width: 100%;">
-                            <input type="hidden" name="id" value="{{ $p->order_id }}">
-                            <button type="submit" class="btn-track btn-track-success" style="width: 100%;"><i class="fa-solid fa-eye"></i> Lihat Struk / Detail</button>
-                        </form>
+                        {{-- Rute struk memakai parameter jalur {orderId}, bukan query string --}}
+                        <a href="{{ route('pesanan.struk', ['orderId' => $p->order_id, 'phone_key' => $noHp]) }}" target="_blank" class="btn-track btn-track-success" style="display:block; width:100%; text-align:center;">
+                            <i class="fa-solid fa-eye"></i> Lihat Struk / Detail
+                        </a>
                     </div>
                 </div>
             @endforeach

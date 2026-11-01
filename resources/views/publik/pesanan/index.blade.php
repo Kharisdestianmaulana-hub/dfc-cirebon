@@ -106,8 +106,7 @@
     <!-- Spacer agar bar checkout tidak menindih footer -->
     <div style="height: 120px;"></div>
 
-@include('layouts.publik_footer')
-
+{{-- Skrip dipetak lebih dulu, lalu footer menutup halaman dan mencetak tumpukan skrip --}}
 @push('skrip')
     <script>
         const outletSelect = document.getElementById("outlet-select-top");
@@ -198,6 +197,7 @@
                     const catatan = card.querySelector(".item-note").value;
 
                     keranjang.push({
+                        id: parseInt(card.getAttribute('data-id')),
                         nama: namaMenu,
                         harga: harga,
                         qty: qty,
@@ -236,7 +236,36 @@
             updateTampilan();
         });
 
+        /**
+         * Ambil status buka/tutup outlet terbaru dari peladen, lalu gambar ulang.
+         * Bila jaringan sedang bermasalah, status terakhir tetap dipakai.
+         */
+        function perbaruiStatusOutlet() {
+            fetch("{{ route('pesanan.status_outlet') }}")
+                .then(respon => respon.ok ? respon.json() : Promise.reject(respon.status))
+                .then(petaStatus => {
+                    const kodeTerdaftar = Object.keys(petaStatus);
+
+                    document.querySelectorAll(".menu-card").forEach(card => {
+                        kodeTerdaftar.forEach(kode => {
+                            const atribut = 'data-status-' + kode;
+
+                            if (card.hasAttribute(atribut)) {
+                                card.setAttribute(atribut, petaStatus[kode].status);
+                            }
+                        });
+                    });
+
+                    updateTampilan();
+                })
+                .catch(() => {});
+        }
+
+        setInterval(perbaruiStatusOutlet, 30000);
+
         document.addEventListener("DOMContentLoaded", updateTampilan);
     </script>
 @endpush
+
+@include('layouts.publik_footer')
 @endsection

@@ -38,7 +38,7 @@ class BantuanTanggal
 
         $bulanKe = $tanggal->format('m');
 
-        return $tanggal->format('d') . ' ' . (self::BULAN[$bulanKe] ?? $bulanKe) . ' ' . $tanggal->format('Y');
+        return $tanggal->format('d').' '.(self::BULAN[$bulanKe] ?? $bulanKe).' '.$tanggal->format('Y');
     }
 
     /**
@@ -50,6 +50,6 @@ class BantuanTanggal
 
         $namaBulan = substr(self::BULAN[$tanggal->format('m')] ?? '', 0, 3);
 
-        return $tanggal->format('d') . ' ' . $namaBulan;
+        return $tanggal->format('d').' '.$namaBulan;
     }
 }

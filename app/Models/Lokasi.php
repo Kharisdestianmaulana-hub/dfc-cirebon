@@ -57,6 +57,39 @@ class Lokasi extends Model
     }
 
     /**
+     * URL gambar QRIS milik lokasi ini, atau null bila belum dipasang.
+     */
+    public function getUrlQrisAttribute(): ?string
+    {
+        if (empty($this->qris_image)) {
+            return null;
+        }
+
+        return asset('assets/img/qris/'.basename($this->qris_image));
+    }
+
+    /**
+     * Tautan arah Google Maps.
+     *
+     * Koordinat lebih dulu dipakai karena paling akurat. Lokasi yang belum punya
+     * koordinat tetap dapat diarahkan memakai teks pencarian peta warisan native.
+     */
+    public function getTautanArahAttribute(): ?string
+    {
+        if ($this->latitude !== null && $this->longitude !== null && $this->latitude !== '' && $this->longitude !== '') {
+            return 'https://www.google.com/maps/dir/?api=1&destination='.urlencode($this->latitude.','.$this->longitude);
+        }
+
+        $kataKunci = trim((string) $this->map_query);
+
+        if ($kataKunci !== '') {
+            return 'https://www.google.com/maps/search/?api=1&query='.urlencode($kataKunci);
+        }
+
+        return null;
+    }
+
+    /**
      * Scope untuk mengambil hanya outlet yang sudah diaktifkan owner.
      */
     public function scopeAktif($query)

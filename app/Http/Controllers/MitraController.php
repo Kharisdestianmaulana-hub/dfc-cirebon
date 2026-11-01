@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AkunMitra;
 use App\Models\StokGudang;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -55,10 +54,17 @@ class MitraController extends Controller
      */
     public function index()
     {
+        $mitra = Auth::guard('mitra')->user();
+
         return view('mitra.index', [
             'judul' => 'Info Stok Gudang - Mitra DFC',
-            'daftarStok' => StokGudang::query()->orderBy('nama_barang')->get(),
-            'namaMitra' => Auth::guard('mitra')->user()->nama_mitra,
+            'daftarStok' => StokGudang::query()
+                ->untukMitra($mitra->username)
+                ->orderBy('kategori')
+                ->orderBy('nama_barang')
+                ->get(),
+            'namaMitra' => $mitra->nama_mitra,
+            'batasKritis' => StokGudang::BATAS_KRITIS,
             'waAdmin' => (string) config('dfc.wa_admin'),
         ]);
     }
@@ -69,8 +75,11 @@ class MitraController extends Controller
      */
     public function cekStok()
     {
-        // Ambil hanya id dan stok agar respons ringan.
-        $data = StokGudang::query()->get(['id', 'stok']);
+        // Pembatasan yang sama dengan halaman: endpoint ini dulu membocorkan
+        // seluruh isi gudang, termasuk stok milik mitra lain, ke satu akun mitra.
+        $data = StokGudang::query()
+            ->untukMitra(Auth::guard('mitra')->user()->username)
+            ->get(['id', 'stok']);
 
         return response()->json($data);
     }

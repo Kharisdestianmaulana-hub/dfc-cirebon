@@ -10,18 +10,25 @@ use App\Models\LogAktivitas;
 use App\Models\Lokasi;
 use App\Models\Menu;
 use App\Models\PengajuanMitra;
+use App\Models\PengaturanToko;
 use App\Models\PenjualanHarian;
 use App\Models\ProfilPerusahaan;
 use App\Models\RequestStok;
 use App\Models\RiwayatStok;
 use App\Models\StokGudang;
 use App\Models\TransaksiPesanan;
-use App\Services\LayananOwner;
+use App\Services\LayananStok;
+use App\Support\AturanSandi;
 use App\Support\BantuanTanggal;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 /**
  * Controller Owner.
@@ -31,9 +38,9 @@ use Illuminate\Support\Facades\Hash;
  */
 class OwnerController extends Controller
 {
-    public function __construct(private readonly LayananOwner $layananOwner)
-    {
-    }
+    public function __construct(
+        private readonly LayananStok $layananStok,
+    ) {}
 
     // =================================================================
     // AUTENTIKASI OWNER
@@ -45,7 +52,7 @@ class OwnerController extends Controller
     public function tampilLogin(Request $request)
     {
         // Bila sudah login, langsung arahkan ke dashboard.
-        if ($request->session()->get('owner_login', false)) {
+        if (Auth::guard('owner')->check()) {
             return redirect()->route('owner.dashboard');
         }
 
@@ -59,20 +66,35 @@ class OwnerController extends Controller
      */
     public function prosesLogin(Request $request)
     {
-        $data = $request->validate([
+        $masuk = $request->validate([
             'user' => ['required', 'string'],
             'pass' => ['required', 'string'],
         ]);
 
-        // Periksa kredensial melalui layanan owner.
-        if ($this->layananOwner->kredensialValid($data['user'], $data['pass'])) {
+        // Nama kolom guard harus sama dengan kolom tabel akun_owner, dan kunci
+        // sandi wajib bernama "password" karena EloquentUserProvider memakai
+        // kata itu untuk memisahkan pencocokan baris dari pemeriksaan hash.
+        $kredensial = [
+            'username' => $masuk['user'],
+            'password' => $masuk['pass'],
+        ];
+
+        if (Auth::guard('owner')->attempt($kredensial)) {
             $request->session()->regenerate();
-            $request->session()->put('owner_login', true);
-            $request->session()->put('owner_username', $data['user']);
+
+            $akun = Auth::guard('owner')->user();
+            $akun->forceFill([
+                'waktu_masuk_terakhir' => now(),
+                'ip_masuk_terakhir' => $request->ip(),
+            ])->save();
+
+            LogAktivitas::catat($akun->username, 'Masuk Panel Owner', 'Berhasil masuk dari '.(string) $request->ip(), 'owner');
 
             return redirect()->route('owner.dashboard');
         }
 
+        // Penolakan tercatat oleh penyimak peristiwa Failed, bukan di sini,
+        // supaya keempat wilayah login memakai bentuk pencatatan yang sama.
         return back()->withErrors([
             'login' => 'Username atau password owner salah.',
         ]);
@@ -83,7 +105,13 @@ class OwnerController extends Controller
      */
     public function logout(Request $request)
     {
-        $request->session()->forget(['owner_login', 'owner_username']);
+        if ($akun = Auth::guard('owner')->user()) {
+            LogAktivitas::catat($akun->username, 'Keluar Panel Owner', 'Owner menutup sesi kerjanya.', 'owner');
+        }
+
+        Auth::guard('owner')->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
 
         return redirect()->route('owner.login');
     }
@@ -103,7 +131,7 @@ class OwnerController extends Controller
         $totalOmzet = (float) LaporanKeuangan::query()->where('tanggal', $hariIni)->sum('omzet_bersih');
         $jumlahKritis = StokGudang::query()->kritis()->count();
         $totalItemTerjual = (int) PenjualanHarian::query()->where('tanggal', $hariIni)->sum('qty');
-        $outletBuka = \App\Models\PengaturanToko::query()->where('status', 'buka')->count();
+        $outletBuka = PengaturanToko::query()->where('status', 'buka')->count();
         $requestPending = RequestStok::query()->pending()->count();
 
         // Data chart omzet tujuh hari terakhir.
@@ -177,7 +205,7 @@ class OwnerController extends Controller
             $timeline[] = [
                 'waktu' => now()->setTimeFromTimeString((string) $row->waktu)->toDateTimeString(),
                 'outlet' => ucfirst((string) $row->kode_outlet),
-                'teks' => 'Menjual <b>' . e($row->nama_menu) . '</b> senilai <b style="color:#2e7d32;">Rp ' . number_format((float) $row->subtotal, 0, ',', '.') . '</b>',
+                'teks' => 'Menjual <b>'.e($row->nama_menu).'</b> senilai <b style="color:#2e7d32;">Rp '.number_format((float) $row->subtotal, 0, ',', '.').'</b>',
                 'icon' => 'ph-fill ph-shopping-cart',
                 'color' => '#2e7d32',
                 'bg' => '#e8f5e9',
@@ -192,7 +220,7 @@ class OwnerController extends Controller
             $timeline[] = [
                 'waktu' => $row->waktu_request->toDateTimeString(),
                 'outlet' => (string) $row->nama_outlet,
-                'teks' => 'Meminta restock <b>' . e($row->nama_barang) . '</b> ke Gudang.',
+                'teks' => 'Meminta restock <b>'.e($row->nama_barang).'</b> ke Gudang.',
                 'icon' => 'ph-fill ph-truck',
                 'color' => '#1565c0',
                 'bg' => '#e3f2fd',
@@ -204,7 +232,7 @@ class OwnerController extends Controller
             $timeline[] = [
                 'waktu' => now()->setTimeFromTimeString((string) ($row->waktu_input ?? '00:00:00'))->toDateTimeString(),
                 'outlet' => ucfirst((string) $row->kode_outlet),
-                'teks' => 'Menyetor laporan dengan Omzet Bersih: <b style="color:#e65100;">Rp ' . number_format((float) $row->omzet_bersih, 0, ',', '.') . '</b>',
+                'teks' => 'Menyetor laporan dengan Omzet Bersih: <b style="color:#e65100;">Rp '.number_format((float) $row->omzet_bersih, 0, ',', '.').'</b>',
                 'icon' => 'ph-fill ph-file-text',
                 'color' => '#e65100',
                 'bg' => '#fff3e0',
@@ -248,10 +276,13 @@ class OwnerController extends Controller
         }
 
         return view('owner.menu.form', [
-            'judul' => ($id ? 'Ubah' : 'Tambah') . ' Menu - DFC Owner',
+            'judul' => ($id ? 'Ubah' : 'Tambah').' Menu - DFC Owner',
             'active' => 'menu',
             'mode' => $id ? 'edit' : 'tambah',
             'menuItem' => $menu,
+            'daftarKategori' => Menu::KATEGORI,
+            'daftarPemilik' => [Menu::PEMILIK_PUSAT => 'Kantor Pusat DFC']
+                + AkunMitra::query()->orderBy('nama_mitra')->pluck('nama_mitra', 'username')->all(),
         ]);
     }
 
@@ -260,51 +291,67 @@ class OwnerController extends Controller
      */
     public function menuSimpan(Request $request)
     {
+        $daftarPemilik = array_merge(
+            [Menu::PEMILIK_PUSAT],
+            AkunMitra::query()->pluck('username')->all()
+        );
+
         $data = $request->validate([
             'id' => ['nullable', 'integer'],
             'nama' => ['required', 'string', 'max:150'],
             'harga' => ['required', 'integer', 'min:1'],
-            'gambar_lama' => ['nullable', 'string'],
-            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:' . (int) config('dfc.maks_gambar_kb')],
+            'kategori' => ['required', Rule::in(Menu::KATEGORI)],
+            'pemilik_menu' => ['required', Rule::in($daftarPemilik)],
+            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.(int) config('dfc.maks_gambar_kb')],
         ], [
             'nama.required' => 'Nama menu wajib diisi dengan benar.',
             'harga.min' => 'Nama menu dan harga wajib diisi dengan benar.',
+            'kategori.required' => 'Kategori menu wajib dipilih agar mudah dikelompokkan.',
+            ...$this->pesanGambar('foto', 'Foto menu'),
         ]);
 
         $id = $data['id'] ?? null;
-        $gambarFinal = (string) ($data['gambar_lama'] ?? '');
+        $menuLama = $id ? Menu::query()->find($id) : null;
+
+        // Gambar lama dibaca dari basis data, bukan dari kiriman formulir, supaya
+        // nama berkas lain tidak dipakai untuk menghapus gambar menu yang bukan miliknya.
+        $gambarFinal = (string) ($menuLama->gambar ?? '');
 
         // Proses unggahan gambar baru bila ada.
         if ($request->hasFile('foto')) {
-            $file = $request->file('foto');
-            $namaAman = preg_replace('/[^a-zA-Z0-9._-]/', '', $file->getClientOriginalName());
-            $namaFile = time() . '_' . $namaAman;
+            $namaBaru = $this->simpanGambarPublik($request->file('foto'), 'owner', '');
 
-            // Simpan berkas ke public/assets/img/owner.
-            $file->move(public_path('assets/img/owner'), $namaFile);
+            if ($namaBaru === null) {
+                return back()->withInput()->with('gagal', 'Foto menu harus berupa gambar JPG, PNG, atau WEBP yang sah.');
+            }
 
             // Hapus gambar lama bila ada dan berbeda.
             if ($gambarFinal !== '') {
                 $this->hapusGambarMenu($gambarFinal);
             }
 
-            $gambarFinal = $namaFile;
+            $gambarFinal = $namaBaru;
         }
+
+        $isi = [
+            'nama' => $data['nama'],
+            'harga' => (int) $data['harga'],
+            'gambar' => $gambarFinal,
+            'kategori' => $data['kategori'],
+            'pemilik_menu' => $data['pemilik_menu'],
+        ];
 
         // Perbarui menu lama atau buat menu baru.
         if ($id) {
-            Menu::query()->whereKey($id)->update([
-                'nama' => $data['nama'],
-                'harga' => (int) $data['harga'],
-                'gambar' => $gambarFinal,
-            ]);
+            Menu::query()->whereKey($id)->update($isi);
             $pesan = 'Menu berhasil diupdate.';
         } else {
-            Menu::query()->create([
-                'nama' => $data['nama'],
-                'harga' => (int) $data['harga'],
-                'gambar' => $gambarFinal,
-            ]);
+            $menuBaru = Menu::query()->create($isi);
+
+            // Menu baru wajib langsung punya baris stok di setiap outlet aktif,
+            // kalau tidak, outlet tidak dapat menjualnya dan stok tampil kosong.
+            $this->layananStok->siapkanStokUntukMenu((int) $menuBaru->id);
+
             $pesan = 'Menu baru berhasil ditambahkan.';
         }
 
@@ -319,8 +366,13 @@ class OwnerController extends Controller
         $menu = Menu::query()->find($id);
 
         if ($menu) {
-            $this->hapusGambarMenu((string) $menu->gambar);
-            $menu->delete();
+            // Baris stok outlet ikut dihapus; tanpa menu induknya baris itu
+            // hanya menjadi yatim dan ikut terhitung pada rekap stok.
+            DB::transaction(function () use ($menu) {
+                $this->hapusGambarMenu((string) $menu->gambar);
+                $menu->stokOutlet()->delete();
+                $menu->delete();
+            });
 
             return redirect()->route('owner.menu.index')->with('sukses', 'Menu berhasil dihapus.');
         }
@@ -329,19 +381,72 @@ class OwnerController extends Controller
     }
 
     /**
-     * Menghapus berkas gambar menu dari folder publik.
+     * Ekstensi gambar yang boleh disimpan pada folder publik.
+     *
+     * @var array<int, string>
      */
-    private function hapusGambarMenu(string $gambar): void
+    private const EKSTENSI_GAMBAR = ['jpg', 'jpeg', 'png', 'webp'];
+
+    /**
+     * Pesan galat berbahasa Indonesia untuk aturan unggahan gambar.
+     */
+    private function pesanGambar(string $kolom, string $label): array
+    {
+        $maks = (int) config('dfc.maks_gambar_kb');
+
+        return [
+            $kolom.'.image' => $label.' harus berupa berkas gambar.',
+            $kolom.'.mimes' => $label.' harus berformat JPG, PNG, atau WEBP.',
+            $kolom.'.max' => $label.' maksimal '.$maks.' KB.',
+        ];
+    }
+
+    /**
+     * Memindahkan berkas unggahan ke folder gambar publik dengan nama acak.
+     *
+     * Ekstensi diambil dari hasil pembacaan isi berkas, bukan dari nama yang
+     * dikirim pengunggah. Berkas berkedok gambar dengan akhiran lain karena itu
+     * tidak akan pernah tersimpan dengan nama yang bisa dieksekusi peladen.
+     * Mengembalikan null bila isi berkas bukan gambar yang diizinkan.
+     */
+    private function simpanGambarPublik(UploadedFile $berkas, string $folder, string $awalan): ?string
+    {
+        $ekstensi = strtolower((string) $berkas->guessExtension());
+
+        if (! in_array($ekstensi, self::EKSTENSI_GAMBAR, true)) {
+            return null;
+        }
+
+        $namaBaru = $awalan.bin2hex(random_bytes(8)).'.'.$ekstensi;
+        $berkas->move(public_path('assets/img/'.$folder), $namaBaru);
+
+        return $namaBaru;
+    }
+
+    /**
+     * Menghapus satu berkas gambar dari folder publik berdasarkan nama berkas saja.
+     */
+    private function hapusGambarPublik(string $folder, string $gambar): void
     {
         $namaFile = basename($gambar);
+
         if ($namaFile === '') {
             return;
         }
 
-        $path = public_path('assets/img/owner/' . $namaFile);
+        $path = public_path('assets/img/'.$folder.'/'.$namaFile);
+
         if (File::isFile($path)) {
             File::delete($path);
         }
+    }
+
+    /**
+     * Menghapus berkas gambar menu dari folder publik.
+     */
+    private function hapusGambarMenu(string $gambar): void
+    {
+        $this->hapusGambarPublik('owner', $gambar);
     }
 
     // =================================================================
@@ -374,7 +479,7 @@ class OwnerController extends Controller
         }
 
         return view('owner.lokasi.form', [
-            'judul' => ($id ? 'Ubah' : 'Tambah') . ' Lokasi - DFC Owner',
+            'judul' => ($id ? 'Ubah' : 'Tambah').' Lokasi - DFC Owner',
             'active' => 'lokasi',
             'mode' => $id ? 'edit' : 'tambah',
             'lokasiItem' => $lokasi,
@@ -389,25 +494,54 @@ class OwnerController extends Controller
         $data = $request->validate([
             'id' => ['nullable', 'integer'],
             'nama' => ['required', 'string', 'max:150'],
-            'alamat' => ['required', 'string'],
+            'alamat' => ['required', 'string', 'max:500'],
             'kategori' => ['required', 'in:Pusat,Outlet,Mitra,Cabang'],
-            'latitude' => ['required', 'string', 'max:50'],
-            'longitude' => ['required', 'string', 'max:50'],
+            'telepon' => ['nullable', 'string', 'max:30'],
+            'latitude' => ['required_without:map_query', 'nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['required_without:map_query', 'nullable', 'numeric', 'between:-180,180'],
+            'map_query' => ['nullable', 'string', 'max:255'],
+            'qris' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.(int) config('dfc.maks_gambar_kb')],
         ], [
-            'nama.required' => 'Semua data lokasi wajib diisi.',
-            'alamat.required' => 'Semua data lokasi wajib diisi.',
-            'kategori.required' => 'Semua data lokasi wajib diisi.',
-            'latitude.required' => 'Semua data lokasi wajib diisi.',
-            'longitude.required' => 'Semua data lokasi wajib diisi.',
+            'nama.required' => 'Nama dan alamat lokasi wajib diisi.',
+            'alamat.required' => 'Nama dan alamat lokasi wajib diisi.',
+            'kategori.required' => 'Kategori lokasi wajib dipilih.',
+            'latitude.required_without' => 'Isi koordinat peta, atau minimal teks pencarian peta bila titik belum diketahui.',
+            'longitude.required_without' => 'Isi koordinat peta, atau minimal teks pencarian peta bila titik belum diketahui.',
+            'latitude.numeric' => 'Latitude dan longitude harus berupa angka koordinat peta.',
+            'longitude.numeric' => 'Latitude dan longitude harus berupa angka koordinat peta.',
+            ...$this->pesanGambar('qris', 'Gambar QRIS'),
         ]);
 
         $id = $data['id'] ?? null;
+        $lokasiLama = $id ? Lokasi::query()->find($id) : null;
+
+        // Gambar QRIS lama dibaca dari basis data agar nama berkas kiriman
+        // tidak dipakai untuk menghapus berkas milik lokasi lain.
+        $qrisFinal = (string) ($lokasiLama->qris_image ?? '');
+
+        if ($request->hasFile('qris')) {
+            $namaBaru = $this->simpanGambarPublik($request->file('qris'), 'qris', 'qris_');
+
+            if ($namaBaru === null) {
+                return back()->withInput()->with('gagal', 'Gambar QRIS harus berupa file JPG, PNG, atau WEBP yang sah.');
+            }
+
+            if ($qrisFinal !== '') {
+                $this->hapusGambarPublik('qris', $qrisFinal);
+            }
+
+            $qrisFinal = $namaBaru;
+        }
+
         $payload = [
             'nama' => $data['nama'],
             'alamat' => $data['alamat'],
             'kategori' => $data['kategori'],
-            'latitude' => $data['latitude'],
-            'longitude' => $data['longitude'],
+            'telepon' => $data['telepon'] ?? null,
+            'latitude' => ($data['latitude'] ?? '') === '' ? null : $data['latitude'],
+            'longitude' => ($data['longitude'] ?? '') === '' ? null : $data['longitude'],
+            'map_query' => ($data['map_query'] ?? '') === '' ? null : $data['map_query'],
+            'qris_image' => $qrisFinal === '' ? null : $qrisFinal,
         ];
 
         if ($id) {
@@ -426,7 +560,13 @@ class OwnerController extends Controller
      */
     public function lokasiHapus(int $id)
     {
-        Lokasi::query()->whereKey($id)->delete();
+        $lokasi = Lokasi::query()->find($id);
+
+        if (! $lokasi) {
+            return redirect()->route('owner.lokasi.index')->with('gagal', 'Lokasi tidak ditemukan.');
+        }
+
+        $lokasi->delete();
 
         return redirect()->route('owner.lokasi.index')->with('sukses', 'Lokasi berhasil dihapus.');
     }
@@ -442,9 +582,11 @@ class OwnerController extends Controller
     {
         return view('owner.outlet_karyawan', [
             'judul' => 'Aktivasi Outlet dan Karyawan - DFC Owner',
-            'active' => 'lokasi',
+            'active' => 'outlet-karyawan',
             'lokasiBelumAktif' => Lokasi::query()->belumAktif()->orderBy('nama')->get(),
             'outletAktif' => Lokasi::query()->aktif()->orderBy('nama')->get(),
+            // Nomor kabar tiap akun outlet, dipakai formulir edit di bawah.
+            'nomorKabar' => AdminOutlet::query()->pluck('nomor_wa', 'username')->all(),
         ]);
     }
 
@@ -459,13 +601,13 @@ class OwnerController extends Controller
 
         $data = $request->validate([
             'id_lokasi' => ['required', 'integer', 'exists:lokasi,id'],
-            'password' => ['required', 'string', 'min:4'],
+            'password' => ['required', ...AturanSandi::aturan()],
             'telepon' => ['required', 'string', 'max:30'],
         ], [
             'id_lokasi.required' => 'Data aktivasi outlet wajib diisi lengkap.',
             'password.required' => 'Data aktivasi outlet wajib diisi lengkap.',
             'telepon.required' => 'Data aktivasi outlet wajib diisi lengkap.',
-        ]);
+        ] + AturanSandi::pesan());
 
         // Tolak bila username kosong setelah dibersihkan.
         if ($username === '') {
@@ -494,43 +636,45 @@ class OwnerController extends Controller
             ]);
 
             // Siapkan pengaturan toko dengan status tutup bawaan.
-            \App\Models\PengaturanToko::query()->updateOrCreate(
+            PengaturanToko::query()->updateOrCreate(
                 ['kode_outlet' => $username],
-                ['nama_outlet' => $lokasi->nama, 'status' => 'tutup', 'no_hp' => $data['telepon']]
+                ['status' => 'tutup']
             );
 
             // Siapkan baris stok nol untuk setiap menu yang sudah ada.
-            foreach (Menu::query()->pluck('id') as $menuId) {
-                \App\Models\StokOutlet::query()->firstOrCreate(
-                    ['menu_id' => $menuId, 'kode_outlet' => $username],
-                    ['stok' => 0]
-                );
-            }
+            $this->layananStok->siapkanStokUntukOutlet($username);
         });
 
         return redirect()->route('owner.outlet_karyawan')->with('sukses', 'Outlet berhasil diaktifkan.');
     }
 
     /**
-     * Memperbarui data telepon dan password akun outlet.
+     * Memperbarui data telepon, nomor kabar, dan password akun outlet.
      */
     public function outletUpdate(Request $request)
     {
         $data = $request->validate([
             'id_lokasi_edit' => ['required', 'integer', 'exists:lokasi,id'],
             'telepon_edit' => ['required', 'string', 'max:30'],
+            'nomor_wa_edit' => ['nullable', 'string', 'max:30', 'regex:/^[0-9+\-\s]*$/'],
             'username_lama' => ['required', 'string'],
-            'password_edit' => ['nullable', 'string', 'min:4'],
+            'password_edit' => ['nullable', ...AturanSandi::aturan()],
         ], [
             'id_lokasi_edit.required' => 'Outlet dan nomor telepon wajib diisi.',
             'telepon_edit.required' => 'Outlet dan nomor telepon wajib diisi.',
-        ]);
+            'nomor_wa_edit.regex' => 'Nomor WhatsApp hanya boleh berisi angka, tanda plus, dan strip.',
+        ] + AturanSandi::pesan('password_edit'));
 
-        // Perbarui nomor telepon pada data lokasi.
+        // Perbarui nomor telepon pada data lokasi sebagai satu-satunya sumber.
         Lokasi::query()->whereKey($data['id_lokasi_edit'])->update(['telepon' => $data['telepon_edit']]);
-        \App\Models\PengaturanToko::query()
-            ->where('kode_outlet', $data['username_lama'])
-            ->update(['no_hp' => $data['telepon_edit']]);
+
+        // Nomor untuk kabar sistem disimpan pada akunnya, bukan pada lokasi:
+        // yang menerima pesan adalah orangnya, bukan gerainya.
+        $nomorWa = trim((string) ($data['nomor_wa_edit'] ?? ''));
+
+        AdminOutlet::query()
+            ->where('username', $data['username_lama'])
+            ->update(['nomor_wa' => $nomorWa === '' ? null : $nomorWa]);
 
         // Perbarui password bila diisi.
         if (! empty($data['password_edit'])) {
@@ -541,7 +685,7 @@ class OwnerController extends Controller
             return redirect()->route('owner.outlet_karyawan')->with('sukses', 'Data outlet dan password berhasil diupdate.');
         }
 
-        return redirect()->route('owner.outlet_karyawan')->with('sukses', 'Nomor telepon outlet berhasil diupdate.');
+        return redirect()->route('owner.outlet_karyawan')->with('sukses', 'Nomor telepon dan nomor kabar outlet berhasil diupdate.');
     }
 
     // =================================================================
@@ -553,10 +697,14 @@ class OwnerController extends Controller
      */
     public function stokGudang()
     {
+        $daftarBarang = StokGudang::query()->with('mitra')->orderBy('stok')->orderBy('nama_barang')->get();
+
         return view('owner.stok_gudang', [
             'judul' => 'Stok Gudang Pusat - DFC Owner',
             'active' => 'stok-gudang',
-            'stok' => StokGudang::query()->orderBy('stok')->orderBy('nama_barang')->get(),
+            'stok' => $daftarBarang,
+            'kategoriTerpakai' => $daftarBarang->pluck('kategori')->filter()->unique()->values(),
+            'daftarMitra' => AkunMitra::query()->orderBy('nama_mitra')->get(),
             'riwayat' => RiwayatStok::query()->orderByDesc('id')->limit(50)->get(),
         ]);
     }
@@ -566,21 +714,19 @@ class OwnerController extends Controller
      */
     public function stokGudangTambah(Request $request)
     {
-        $data = $request->validate([
-            'nama_barang' => ['required', 'string', 'max:150'],
-            'stok' => ['required', 'integer', 'min:0'],
-            'satuan' => ['required', 'string', 'max:30'],
-        ]);
+        $data = $request->validate($this->aturanBarangGudang(), $this->pesanBarangGudang());
+        $milik = $this->isiBarangGudang($data);
 
-        DB::transaction(function () use ($data) {
+        DB::transaction(function () use ($data, $milik) {
             StokGudang::query()->create([
                 'nama_barang' => $data['nama_barang'],
                 'stok' => (int) $data['stok'],
                 'satuan' => $data['satuan'],
-            ]);
+            ] + $milik);
 
             // Catat penambahan ke riwayat stok.
             RiwayatStok::query()->create([
+                'mitra_username' => $milik['mitra_username'] ?? null,
                 'nama_barang' => $data['nama_barang'],
                 'stok_lama' => 0,
                 'stok_baru' => (int) $data['stok'],
@@ -597,28 +743,40 @@ class OwnerController extends Controller
      */
     public function stokGudangEdit(Request $request)
     {
-        $data = $request->validate([
-            'id_barang' => ['required', 'integer', 'exists:stok_gudang,id'],
-            'nama_barang' => ['required', 'string', 'max:150'],
-            'stok' => ['required', 'integer', 'min:0'],
-            'satuan' => ['required', 'string', 'max:30'],
-        ]);
+        $data = $request->validate(
+            $this->aturanBarangGudang() + ['id_barang' => ['required', 'integer', 'exists:stok_gudang,id']],
+            $this->pesanBarangGudang()
+        );
 
         $barang = StokGudang::query()->findOrFail($data['id_barang']);
         $stokLama = (int) $barang->stok;
         $stokBaru = (int) $data['stok'];
         $selisih = $stokBaru - $stokLama;
+        $milik = $this->isiBarangGudang($data);
+        $mitraLama = $this->teksTersimpan($barang->mitra_username);
+        $mitraBaru = $milik['mitra_username'] ?? $mitraLama;
 
-        DB::transaction(function () use ($barang, $data, $stokLama, $stokBaru, $selisih) {
+        DB::transaction(function () use ($barang, $data, $stokLama, $stokBaru, $selisih, $milik, $mitraBaru, $mitraLama) {
             $barang->update([
                 'nama_barang' => $data['nama_barang'],
                 'stok' => $stokBaru,
                 'satuan' => $data['satuan'],
-            ]);
+            ] + $milik);
+
+            // Pemindahan kepemilikan barang mengubah hak lihat mitra, jadi wajib jejak.
+            if ($mitraLama !== $mitraBaru) {
+                LogAktivitas::catat(
+                    $this->kodeOwner(),
+                    'Ubah Pemilik Barang Gudang',
+                    $data['nama_barang'].' kini '
+                        .($mitraBaru === null ? 'menjadi barang gudang pusat' : 'menjadi titipan mitra '.$mitraBaru)
+                );
+            }
 
             // Catat ke riwayat hanya bila jumlah stok berubah.
             if ($selisih !== 0) {
                 RiwayatStok::query()->create([
+                    'mitra_username' => $mitraBaru,
                     'nama_barang' => $data['nama_barang'],
                     'stok_lama' => $stokLama,
                     'stok_baru' => $stokBaru,
@@ -629,6 +787,69 @@ class OwnerController extends Controller
         });
 
         return redirect()->route('owner.stok_gudang')->with('sukses', 'Stok gudang berhasil diupdate.');
+    }
+
+    /**
+     * Aturan validasi bersama untuk menambah dan mengubah barang gudang.
+     *
+     * @return array<string, array<int, string>>
+     */
+    private function aturanBarangGudang(): array
+    {
+        return [
+            'nama_barang' => ['required', 'string', 'max:150'],
+            'stok' => ['required', 'integer', 'min:0'],
+            'satuan' => ['required', 'string', 'max:30'],
+            'kategori' => ['nullable', 'string', 'max:50'],
+            'mitra' => ['nullable', 'string', Rule::exists('akun_mitra', 'username')],
+        ];
+    }
+
+    /**
+     * Pesan galat berbahasa Indonesia untuk formulir barang gudang.
+     *
+     * @return array<string, string>
+     */
+    private function pesanBarangGudang(): array
+    {
+        return [
+            'mitra.exists' => 'Pemilik barang harus berupa akun mitra yang benar-benar terdaftar.',
+            'satuan.required' => 'Satuan wajib diisi supaya jumlah stok tidak ambigu.',
+        ];
+    }
+
+    /**
+     * Rangkum teks isian: hilangkan spasi lebih dan jadikan kosong menjadi null.
+     */
+    private function teksTersimpan(?string $teks): ?string
+    {
+        $teks = trim((string) $teks);
+
+        return $teks === '' ? null : $teks;
+    }
+
+    /**
+     * Kolom kategori dan pemilik yang siap dituliskan ke basis data.
+     *
+     * Kolom yang tidak ikut terkirim sengaja tidak dimasukkan, supaya nilai
+     * lama tidak terhapus hanya karena formulir mengirim sebagian data.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, string|null>
+     */
+    private function isiBarangGudang(array $data): array
+    {
+        $isi = [];
+
+        if (array_key_exists('kategori', $data)) {
+            $isi['kategori'] = $this->teksTersimpan($data['kategori']);
+        }
+
+        if (array_key_exists('mitra', $data)) {
+            $isi['mitra_username'] = $this->teksTersimpan($data['mitra']);
+        }
+
+        return $isi;
     }
 
     /**
@@ -643,6 +864,7 @@ class OwnerController extends Controller
                 $barang->delete();
 
                 RiwayatStok::query()->create([
+                    'mitra_username' => $barang->mitra_username,
                     'nama_barang' => $barang->nama_barang,
                     'stok_lama' => 0,
                     'stok_baru' => 0,
@@ -667,12 +889,17 @@ class OwnerController extends Controller
         return view('owner.request_stok', [
             'judul' => 'Permintaan Stok Outlet - DFC Owner',
             'active' => 'request-stok',
-            'requests' => RequestStok::query()->orderByDesc('id')->get(),
+            'requests' => RequestStok::query()->with('barangGudang')->orderByDesc('id')->get(),
         ]);
     }
 
     /**
-     * Menyetujui permintaan stok.
+     * Menyetujui permintaan stok sekaligus mengirim barangnya dari gudang.
+     *
+     * Persetujuan tidak boleh hanya mengubah tulisan pada tabel. Stok gudang
+     * harus benar-benar berkurang dan perubahannya tercatat pada riwayat, di
+     * dalam satu transaksi dengan baris gudang yang dikunci agar dua owner
+     * tidak dapat mengirim barang yang sama dua kali.
      */
     public function requestStokApprove(Request $request)
     {
@@ -680,12 +907,90 @@ class OwnerController extends Controller
             'id_request' => ['required', 'integer', 'exists:request_stok,id'],
         ]);
 
-        RequestStok::query()->whereKey($data['id_request'])->update([
-            'status' => 'Disetujui',
-            'alasan_tolak' => '-',
+        $permintaan = RequestStok::query()->findOrFail($data['id_request']);
+
+        if (! $permintaan->masih_menunggu) {
+            return back()->with('gagal', 'Permintaan ini sudah berstatus '.$permintaan->status.' dan tidak dapat diproses ulang.');
+        }
+
+        [$berhasil, $pesan] = DB::transaction(fn () => $this->kirimBarangGudang($permintaan));
+
+        if (! $berhasil) {
+            return back()->with('gagal', $pesan);
+        }
+
+        LogAktivitas::catat(
+            $this->kodeOwner(),
+            'Setujui Request Stok',
+            'Permintaan #'.$permintaan->id.' untuk '.$permintaan->nama_barang.' disetujui dan dikirim ke '.$permintaan->nama_outlet
+        );
+
+        return redirect()->route('owner.request_stok')->with('sukses', $pesan);
+    }
+
+    /**
+     * Memindahkan satu permintaan stok dari gudang ke outlet.
+     * Mengembalikan pasangan status keberhasilan dan pesan untuk owner.
+     */
+    private function kirimBarangGudang(RequestStok $permintaan): array
+    {
+        $barang = $this->telusuriBarangGudang($permintaan);
+
+        if (! $barang) {
+            return [false, 'Barang "'.$permintaan->nama_barang.'" tidak terdaftar tunggal pada master stok gudang. Perbaiki namanya lebih dulu agar pengiriman tercatat jelas.'];
+        }
+
+        $satuanPermintaan = trim((string) $permintaan->satuan);
+        $satuanBarang = trim((string) $barang->satuan);
+
+        if ($satuanPermintaan !== '' && $satuanBarang !== '' && $satuanPermintaan !== $satuanBarang) {
+            return [false, 'Satuan permintaan ('.$satuanPermintaan.') berbeda dengan satuan master barang ('.$satuanBarang.'), sehingga jumlahnya tidak bisa langsung dikurangkan.'];
+        }
+
+        $jumlahDiminta = (int) $permintaan->jumlah;
+
+        if ((int) $barang->stok < $jumlahDiminta) {
+            return [false, 'Stok '.$barang->nama_barang.' di gudang tinggal '.$barang->stok.' '.$barang->satuan.', tidak cukup untuk mengirim '.$jumlahDiminta.'.'];
+        }
+
+        $stokLama = (int) $barang->stok;
+        $stokBaru = $stokLama - $jumlahDiminta;
+
+        $barang->stok = $stokBaru;
+        $barang->save();
+
+        $permintaan->stok_gudang_id = $barang->id;
+        $permintaan->nama_barang = $barang->nama_barang;
+        $permintaan->satuan = $barang->satuan;
+        $permintaan->status = RequestStok::STATUS_DISETUJUI;
+        $permintaan->alasan_tolak = '-';
+        $permintaan->save();
+
+        RiwayatStok::query()->create([
+            'mitra_username' => $barang->mitra_username,
+            'nama_barang' => $barang->nama_barang,
+            'stok_lama' => $stokLama,
+            'stok_baru' => $stokBaru,
+            'selisih' => -$jumlahDiminta,
+            'admin' => 'Owner (Kirim ke '.($permintaan->kode_outlet ?: $permintaan->nama_outlet).')',
         ]);
 
-        return redirect()->route('owner.request_stok')->with('sukses', 'Permintaan stok disetujui.');
+        return [true, 'Permintaan disetujui. Stok gudang '.$barang->nama_barang.' berkurang '.$jumlahDiminta.' '.$barang->satuan.' menjadi '.$stokBaru.'.'];
+    }
+
+    /**
+     * Menemukan baris master gudang yang dimaksud sebuah permintaan.
+     * Tautan eksplisit dipakai lebih dulu; nama hanya diterima bila hasilnya satu baris.
+     */
+    private function telusuriBarangGudang(RequestStok $permintaan): ?StokGudang
+    {
+        if ($permintaan->stok_gudang_id) {
+            return StokGudang::query()->whereKey($permintaan->stok_gudang_id)->lockForUpdate()->first();
+        }
+
+        $cocok = StokGudang::query()->where('nama_barang', $permintaan->nama_barang)->lockForUpdate()->get();
+
+        return $cocok->count() === 1 ? $cocok->first() : null;
     }
 
     /**
@@ -698,10 +1003,23 @@ class OwnerController extends Controller
             'alasan' => ['nullable', 'string', 'max:255'],
         ]);
 
-        RequestStok::query()->whereKey($data['id_request'])->update([
-            'status' => 'Ditolak',
-            'alasan_tolak' => trim((string) ($data['alasan'] ?? '-')) ?: '-',
-        ]);
+        $permintaan = RequestStok::query()->findOrFail($data['id_request']);
+
+        if (! $permintaan->masih_menunggu) {
+            return back()->with('gagal', 'Permintaan ini sudah berstatus '.$permintaan->status.' dan tidak dapat diproses ulang.');
+        }
+
+        $alasan = trim((string) ($data['alasan'] ?? ''));
+
+        $permintaan->status = RequestStok::STATUS_DITOLAK;
+        $permintaan->alasan_tolak = $alasan === '' ? '-' : $alasan;
+        $permintaan->save();
+
+        LogAktivitas::catat(
+            $this->kodeOwner(),
+            'Tolak Request Stok',
+            'Permintaan #'.$permintaan->id.' untuk '.$permintaan->nama_barang.' ditolak. Alasan: '.$permintaan->alasan_tolak
+        );
 
         return redirect()->route('owner.request_stok')->with('sukses', 'Permintaan stok ditolak.');
     }
@@ -729,8 +1047,8 @@ class OwnerController extends Controller
     {
         $data = $request->validate([
             'username' => ['required', 'string', 'max:100'],
-            'password' => ['required', 'string', 'min:4'],
-        ]);
+            'password' => ['required', ...AturanSandi::aturan()],
+        ], AturanSandi::pesan());
 
         // Perbarui akun gudang pertama, buat bila belum ada.
         $gudang = AdminGudang::query()->first();
@@ -775,22 +1093,20 @@ class OwnerController extends Controller
     }
 
     /**
-     * Menampilkan riwayat penjualan web dengan penyaringan tanggal dan outlet.
+     * Menampilkan riwayat penjualan web dengan penyaringan tanggal dan outlet,
+     * dilengkapi ringkasan, grafik harian, peta jam sibuk, dan unduhan CSV.
      */
     public function riwayatPenjualan(Request $request)
     {
-        $mulai = (string) $request->input('tgl_mulai', now()->toDateString());
-        $akhir = (string) $request->input('tgl_akhir', now()->toDateString());
+        [$mulai, $akhir] = $this->rentangRiwayat($request);
         $outlet = (string) $request->input('outlet', 'semua');
+        $pesanan = $this->saringRiwayat($mulai, $akhir, $outlet);
 
-        $query = TransaksiPesanan::query()
-            ->whereDate('waktu_pesan', '>=', $mulai)
-            ->whereDate('waktu_pesan', '<=', $akhir);
-
-        // Saring berdasarkan outlet bila bukan "semua".
-        if ($outlet !== 'semua') {
-            $query->where('kode_outlet', $outlet);
+        if ($request->query('unduh') === 'csv') {
+            return $this->unduhRiwayatCsv($request, $pesanan->get(), $mulai, $akhir);
         }
+
+        $halaman = $pesanan->orderByRaw('waktu_pesan desc, id desc')->paginate(20)->withQueryString();
 
         return view('owner.riwayat_penjualan', [
             'judul' => 'Riwayat Penjualan Web - DFC Owner',
@@ -798,9 +1114,241 @@ class OwnerController extends Controller
             'tglMulai' => $mulai,
             'tglAkhir' => $akhir,
             'filterOutlet' => $outlet,
-            'orders' => $query->orderByDesc('waktu_pesan')->get(),
+            'rentangAktif' => (string) $request->input('rentang', ''),
+            'orders' => $halaman,
             'outlets' => Lokasi::query()->aktif()->orderBy('nama')->get(),
+            'ringkas' => $this->ringkasRiwayat($mulai, $akhir, $outlet),
+            'perHari' => $this->riwayatPerHari($mulai, $akhir, $outlet),
+            'perJam' => $this->riwayatPerJam($mulai, $akhir, $outlet),
         ]);
+    }
+
+    /**
+     * Tentukan batas tanggal dari preset rentang atau dari isian pengunjung.
+     *
+     * Preset dipakai supaya pemilik tidak perlu mengetik tanggal untuk
+     * pertanyaan sehari-hari. Nilai tanggal tetap divalidasi karena kolom
+     * tanggal tidak boleh diisi sembarang teks.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function rentangRiwayat(Request $request): array
+    {
+        $hariIni = now();
+
+        $preset = match ((string) $request->input('rentang', '')) {
+            'hari' => [$hariIni->copy(), $hariIni->copy()],
+            'minggu' => [$hariIni->copy()->subDays(6), $hariIni->copy()],
+            'bulan' => [$hariIni->copy()->startOfMonth(), $hariIni->copy()],
+            default => null,
+        };
+
+        if ($preset !== null) {
+            return [$preset[0]->toDateString(), $preset[1]->toDateString()];
+        }
+
+        $terima = $request->validate([
+            'tgl_mulai' => ['nullable', 'date'],
+            'tgl_akhir' => ['nullable', 'date'],
+        ], [
+            'tgl_mulai.date' => 'Tanggal mulai harus berbentuk tanggal, contoh 2026-11-01.',
+            'tgl_akhir.date' => 'Tanggal akhir harus berbentuk tanggal, contoh 2026-11-01.',
+        ]);
+
+        $mulai = $terima['tgl_mulai'] ?? $hariIni->toDateString();
+        $akhir = $terima['tgl_akhir'] ?? $hariIni->toDateString();
+
+        // Rentang terbalik tidak menghasilkan data, jadi dibalik diam-diam
+        // supaya pemilik tetap melihat angka yang dimaksud.
+        if ($mulai > $akhir) {
+            [$mulai, $akhir] = [$akhir, $mulai];
+        }
+
+        return [$mulai, $akhir];
+    }
+
+    /**
+     * Query dasar riwayat yang dipakai bersama oleh halaman dan unduhan.
+     */
+    private function saringRiwayat(string $mulai, string $akhir, string $outlet)
+    {
+        $query = TransaksiPesanan::query()
+            ->whereBetween('waktu_pesan', [$mulai.' 00:00:00', $akhir.' 23:59:59']);
+
+        if ($outlet !== 'semua') {
+            $query->where('kode_outlet', $outlet);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Angka ringkas periode: jumlah, nilai uang, rata-rata, dan komposisi status.
+     *
+     * @return array<string, mixed>
+     */
+    private function ringkasRiwayat(string $mulai, string $akhir, string $outlet): array
+    {
+        $dasar = $this->saringRiwayat($mulai, $akhir, $outlet);
+
+        $angka = (clone $dasar)
+            ->selectRaw('COUNT(*) as jumlah, COALESCE(SUM(total_bayar),0) as nilai, COALESCE(AVG(total_bayar),0) as rata')
+            ->first();
+
+        $status = (clone $dasar)
+            ->selectRaw('status_pesanan, COUNT(*) as jumlah, COALESCE(SUM(total_bayar),0) as nilai')
+            ->groupBy('status_pesanan')
+            ->orderByDesc('jumlah')
+            ->get();
+
+        $perOutlet = (clone $dasar)
+            ->selectRaw('kode_outlet, COUNT(*) as jumlah, COALESCE(SUM(total_bayar),0) as nilai')
+            ->groupBy('kode_outlet')
+            ->orderByDesc('nilai')
+            ->get();
+
+        return [
+            'jumlah' => (int) ($angka->jumlah ?? 0),
+            'nilai' => (float) ($angka->nilai ?? 0),
+            'rata' => (float) ($angka->rata ?? 0),
+            'selesai' => (int) $status->where('status_pesanan', 'Selesai')->sum('jumlah'),
+            'berjalan' => (int) $status->where('status_pesanan', '!=', 'Selesai')->sum('jumlah'),
+            'status' => $status,
+            'outlet' => $perOutlet,
+        ];
+    }
+
+    /**
+     * Deret nilai penjualan per hari, lengkap dengan hari kosong bernilai nol.
+     *
+     * Hari tanpa pesanan tetap ikut supaya batang grafik tidak melompat dan
+     * pemilik bisa melihat hari benar-benar sepi, bukan sekadar tidak ada data.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function riwayatPerHari(string $mulai, string $akhir, string $outlet): array
+    {
+        $mentah = $this->saringRiwayat($mulai, $akhir, $outlet)
+            ->selectRaw('DATE(waktu_pesan) as hari, COUNT(*) as jumlah, COALESCE(SUM(total_bayar),0) as nilai')
+            ->groupBy('hari')
+            ->pluck('nilai', 'hari')
+            ->all();
+
+        $jumlahPerHari = $this->saringRiwayat($mulai, $akhir, $outlet)
+            ->selectRaw('DATE(waktu_pesan) as hari, COUNT(*) as jumlah')
+            ->groupBy('hari')
+            ->pluck('jumlah', 'hari')
+            ->all();
+
+        $deret = [];
+        $penanggal = Carbon::parse($mulai);
+        $batas = Carbon::parse($akhir);
+
+        // Batasi 90 hari supaya halaman tidak memuat ribuan batang kosong
+        // bila pemilik sengaja memilih rentang yang sangat lebar.
+        $maksimal = 90;
+
+        while ($penanggal->lessThanOrEqualTo($batas) && count($deret) < $maksimal) {
+            $hari = $penanggal->toDateString();
+
+            $deret[] = [
+                'hari' => $hari,
+                'label' => $penanggal->translatedFormat('d/m'),
+                'jumlah' => (int) ($jumlahPerHari[$hari] ?? 0),
+                'nilai' => (float) ($mentah[$hari] ?? 0),
+            ];
+
+            $penanggal->addDay();
+        }
+
+        return $deret;
+    }
+
+    /**
+     * Sebaran pesanan per jam, dipakai untuk peta jam sibuk.
+     *
+     * @return array<int, int>
+     */
+    private function riwayatPerJam(string $mulai, string $akhir, string $outlet): array
+    {
+        $terisi = $this->saringRiwayat($mulai, $akhir, $outlet)
+            ->selectRaw('HOUR(waktu_pesan) as jam, COUNT(*) as jumlah')
+            ->groupBy('jam')
+            ->pluck('jumlah', 'jam')
+            ->all();
+
+        $peta = [];
+
+        for ($jam = 0; $jam < 24; $jam++) {
+            $peta[$jam] = (int) ($terisi[$jam] ?? 0);
+        }
+
+        return $peta;
+    }
+
+    /**
+     * Kirim riwayat periode aktif sebagai berkas CSV.
+     *
+     * Setiap sel teks diberi penanda awal bila dimulai dengan karakter yang
+     * bisa dibaca Excel atau LibreOffice sebagai rumus. Tanpa langkah ini,
+     * satu nama pemesan berisi "=cmd|..." mampu menjalankan perintah begitu
+     * pemilik membuka hasil unduhan.
+     */
+    private function unduhRiwayatCsv(Request $request, $orders, string $mulai, string $akhir)
+    {
+        $baris = [['Waktu', 'Order ID', 'Pemesan', 'Nomor HP', 'Outlet', 'Status', 'Metode Bayar', 'Item', 'Nilai (Rp)']];
+
+        foreach ($orders as $order) {
+            $item = collect($order->items)
+                ->map(fn (array $r): string => ($r['qty'] ?? 1).'x '.($r['nama'] ?? '-'))
+                ->implode('; ');
+
+            $baris[] = [
+                $this->selCsv((string) $order->waktu_pesan),
+                $this->selCsv((string) $order->order_id),
+                $this->selCsv((string) $order->nama_pemesan),
+                $this->selCsv((string) $order->no_hp),
+                $this->selCsv((string) $order->kode_outlet),
+                $this->selCsv((string) $order->status_pesanan),
+                $this->selCsv((string) $order->metode_bayar),
+                $this->selCsv($item),
+                number_format((float) $order->total_bayar, 0, '.', ''),
+            ];
+        }
+
+        $isi = chr(239).chr(187).chr(191).implode("\r\n", array_map(
+            fn (array $sel): string => implode(',', $sel),
+            $baris
+        ))."\r\n";
+
+        LogAktivitas::catat(
+            'owner:'.(string) Auth::guard('owner')->user()?->username,
+            'Mengunduh CSV Riwayat Penjualan',
+            'Periode '.$mulai.' sampai '.$akhir.', outlet '.$request->input('outlet', 'semua').', '.$orders->count().' pesanan',
+            'owner'
+        );
+
+        $namaBerkas = 'dfc-riwayat-'.$mulai.'-'.$akhir.'.csv';
+
+        return response($isi, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$namaBerkas.'"',
+            'Cache-Control' => 'no-store, private',
+        ]);
+    }
+
+    /**
+     * Bersihkan satu sel CSV dari kemungkinan menjadi rumus.
+     */
+    private function selCsv(string $nilai): string
+    {
+        $rapikan = str_replace(["\r", "\n"], ' ', $nilai);
+
+        if ($rapikan !== '' && str_contains("=+-@\t", $rapikan[0])) {
+            $rapikan = "'".$rapikan;
+        }
+
+        return '"'.str_replace('"', '""', $rapikan).'"';
     }
 
     /**
@@ -859,15 +1407,112 @@ class OwnerController extends Controller
     // =================================================================
 
     /**
-     * Menampilkan daftar pengajuan kemitraan.
+     * Menampilkan daftar pengajuan kemitraan beserta rekap per status.
      */
-    public function kemitraan()
+    public function kemitraan(Request $request)
     {
+        $data = $request->validate([
+            'status' => ['nullable', 'in:'.implode(',', PengajuanMitra::STATUS)],
+        ]);
+        $statusTerpilih = $data['status'] ?? null;
+
+        $pengajuan = PengajuanMitra::query()
+            ->when($statusTerpilih, fn ($query) => $query->where('status', $statusTerpilih))
+            ->orderByDesc('id')
+            ->get();
+
         return view('owner.kemitraan', [
             'judul' => 'Data Kemitraan - DFC Owner',
             'active' => 'kemitraan',
-            'pengajuan' => PengajuanMitra::query()->orderByDesc('id')->get(),
+            'pengajuan' => $pengajuan,
+            'statusTerpilih' => $statusTerpilih,
+            'rekap' => [
+                PengajuanMitra::STATUS_MENUNGGU => PengajuanMitra::query()->where('status', PengajuanMitra::STATUS_MENUNGGU)->count(),
+                PengajuanMitra::STATUS_DISETUJUI => PengajuanMitra::query()->where('status', PengajuanMitra::STATUS_DISETUJUI)->count(),
+                PengajuanMitra::STATUS_DITOLAK => PengajuanMitra::query()->where('status', PengajuanMitra::STATUS_DITOLAK)->count(),
+            ],
         ]);
+    }
+
+    /**
+     * Menyetujui pengajuan dan membuka akses portal mitra.
+     *
+     * Persetujuan adalah keputusan bisnis yang tidak dapat diulang, jadi status
+     * diperiksa dua kali: saat ditampilkan dan saat diproses. Pembuatan akun
+     * mitra serta perubahan status dikemas dalam satu transaksi agar tidak ada
+     * akun yatim bila salah satu langkah gagal.
+     */
+    public function kemitraanSetujui(int $id)
+    {
+        $pengajuan = PengajuanMitra::query()->findOrFail($id);
+
+        if (! $pengajuan->masih_diproses) {
+            return back()->with('gagal', 'Pengajuan ini sudah berstatus '.$pengajuan->status.' dan tidak dapat diproses ulang.');
+        }
+
+        $username = $this->buatUsernameMitra($pengajuan->nama);
+        $kataSandi = AturanSandi::acak();
+
+        DB::transaction(function () use ($pengajuan, $username, $kataSandi) {
+            AkunMitra::query()->create([
+                'nama_mitra' => $pengajuan->nama,
+                'username' => $username,
+                'password' => Hash::make($kataSandi),
+            ]);
+
+            $pengajuan->status = PengajuanMitra::STATUS_DISETUJUI;
+            $pengajuan->waktu_diproses = now();
+            $pengajuan->proses_oleh = $this->kodeOwner();
+            $pengajuan->alasan_tolak = null;
+            $pengajuan->save();
+        });
+
+        LogAktivitas::catat(
+            $this->kodeOwner(),
+            'Setujui Kemitraan',
+            'Pengajuan #'.$pengajuan->id.' atas nama '.$pengajuan->nama.' disetujui, akun mitra '.$username.' dibuat.'
+        );
+
+        // Kata sandi hanya dikirim sekali sebagai flash session, tidak pernah disimpan apa adanya.
+        return redirect()->route('owner.kemitraan')
+            ->with('sukses', 'Pengajuan disetujui dan akun mitra siap dipakai.')
+            ->with('kredensial', [
+                'nama' => $pengajuan->nama,
+                'username' => $username,
+                'kata_sandi' => $kataSandi,
+            ]);
+    }
+
+    /**
+     * Menolak pengajuan kemitraan dengan alasan yang wajib diisi.
+     */
+    public function kemitraanTolak(Request $request, int $id)
+    {
+        $pengajuan = PengajuanMitra::query()->findOrFail($id);
+
+        if (! $pengajuan->masih_diproses) {
+            return back()->with('gagal', 'Pengajuan ini sudah berstatus '.$pengajuan->status.' dan tidak dapat diproses ulang.');
+        }
+
+        $data = $request->validate([
+            'alasan' => ['required', 'string', 'max:255'],
+        ], [
+            'alasan.required' => 'Alasan penolakan wajib diisi sebagai jejak keputusan.',
+        ]);
+
+        $pengajuan->status = PengajuanMitra::STATUS_DITOLAK;
+        $pengajuan->waktu_diproses = now();
+        $pengajuan->proses_oleh = $this->kodeOwner();
+        $pengajuan->alasan_tolak = $data['alasan'];
+        $pengajuan->save();
+
+        LogAktivitas::catat(
+            $this->kodeOwner(),
+            'Tolak Kemitraan',
+            'Pengajuan #'.$pengajuan->id.' atas nama '.$pengajuan->nama.' ditolak. Alasan: '.$data['alasan']
+        );
+
+        return redirect()->route('owner.kemitraan')->with('sukses', 'Pengajuan ditolak beserta alasannya.');
     }
 
     /**
@@ -875,9 +1520,41 @@ class OwnerController extends Controller
      */
     public function kemitraanHapus(int $id)
     {
-        PengajuanMitra::query()->whereKey($id)->delete();
+        $pengajuan = PengajuanMitra::query()->findOrFail($id);
+        $pengajuan->delete();
+
+        LogAktivitas::catat(
+            $this->kodeOwner(),
+            'Hapus Pengajuan Mitra',
+            'Pengajuan #'.$id.' atas nama '.$pengajuan->nama.' dengan status '.$pengajuan->status.' dihapus permanen.'
+        );
 
         return redirect()->route('owner.kemitraan')->with('sukses', 'Data pengajuan mitra berhasil dihapus.');
+    }
+
+    /**
+     * Identitas owner yang sedang login, dipakai sebagai pelaku jejak audit.
+     */
+    private function kodeOwner(): string
+    {
+        return (string) (Auth::guard('owner')->user()?->username ?? '');
+    }
+
+    /**
+     * Menurunkan nama calon mitra menjadi username akun yang belum dipakai.
+     */
+    private function buatUsernameMitra(string $nama): string
+    {
+        $dasar = Str::of($nama)->ascii()->lower()->replaceMatches('/[^a-z0-9]+/', '-')->trim('-')->value();
+        $dasar = $dasar === '' ? 'mitra' : $dasar;
+        $username = trim(Str::limit($dasar, 60, ''), '-');
+
+        $penomoran = 2;
+        while (AkunMitra::query()->where('username', $username)->exists()) {
+            $username = trim(Str::limit($dasar, 55, ''), '-').'-'.$penomoran++;
+        }
+
+        return $username;
     }
 
     // =================================================================
@@ -904,8 +1581,8 @@ class OwnerController extends Controller
         $data = $request->validate([
             'nama' => ['required', 'string', 'max:150'],
             'username' => ['required', 'string', 'max:100'],
-            'password' => ['required', 'string', 'min:4'],
-        ]);
+            'password' => ['required', ...AturanSandi::aturan()],
+        ], AturanSandi::pesan());
 
         // Tolak bila username sudah dipakai.
         if (AkunMitra::query()->where('username', $data['username'])->exists()) {

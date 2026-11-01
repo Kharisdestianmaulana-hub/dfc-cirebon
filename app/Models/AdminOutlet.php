@@ -29,8 +29,6 @@ class AdminOutlet extends Authenticatable
     protected $fillable = [
         'username',
         'password',
-        'nama_outlet',
-        'kode_outlet',
         'nomor_wa',
     ];
 

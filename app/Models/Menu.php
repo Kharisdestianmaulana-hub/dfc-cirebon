@@ -35,6 +35,21 @@ class Menu extends Model
     ];
 
     /**
+     * Kelompok menu yang dapat dipilih owner.
+     *
+     * Kolom kategori warisan native terisi teks bebas dan sebagian kosong, jadi
+     * nilainya dikunci pada daftar ini agar halaman menu publik dapat dikelompokkan.
+     *
+     * @var array<int, string>
+     */
+    public const KATEGORI = ['satuan', 'nasi', 'paket', 'minuman'];
+
+    /**
+     * Pemilik menu bila menu dikelola kantor pusat.
+     */
+    public const PEMILIK_PUSAT = 'pusat';
+
+    /**
      * Relasi ke stok outlet: satu menu memiliki stok pada tiap outlet.
      */
     public function stokOutlet(): HasMany
@@ -52,7 +67,7 @@ class Menu extends Model
             return null;
         }
 
-        return asset('assets/img/owner/' . basename($this->gambar));
+        return asset('assets/img/owner/'.basename($this->gambar));
     }
 
     /**
@@ -60,6 +75,6 @@ class Menu extends Model
      */
     public function getHargaRupiahAttribute(): string
     {
-        return 'Rp ' . number_format((int) $this->harga, 0, ',', '.');
+        return 'Rp '.number_format((int) $this->harga, 0, ',', '.');
     }
 }

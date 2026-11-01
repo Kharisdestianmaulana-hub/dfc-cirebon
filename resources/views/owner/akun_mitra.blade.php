@@ -37,7 +37,7 @@
                 @csrf
                 <label>Nama Mitra / Outlet</label><input type="text" name="nama" placeholder="Contoh: Mitra Cirebon 1" required>
                 <label>Username</label><input type="text" name="username" placeholder="Tanpa spasi" required>
-                <label>Password</label><input type="text" name="password" placeholder="Buat sandi..." required>
+                <label>Password</label><input type="text" name="password" placeholder="Buat sandi, minimal 8 karakter dengan huruf dan angka" required>
                 <button class="btn btn-add">Buat Akun</button>
             </form>
         </div>

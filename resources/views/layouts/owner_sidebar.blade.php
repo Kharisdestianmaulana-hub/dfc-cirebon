@@ -24,6 +24,7 @@
         <div class="menu-title">WEBSITE CONTROL</div>
         <a href="{{ route('owner.menu.index') }}" class="{{ $isActive(['menu', 'kelola-menu']) }}"><i class="ph ph-hamburger"></i> Kelola Menu Makanan</a>
         <a href="{{ route('owner.lokasi.index') }}" class="{{ $isActive(['lokasi', 'kelola-lokasi']) }}"><i class="ph ph-map-pin"></i> Kelola Lokasi Outlet</a>
+        <a href="{{ route('owner.outlet_karyawan') }}" class="{{ $isActive(['outlet-karyawan']) }}"><i class="ph ph-storefront"></i> Aktivasi Outlet &amp; Karyawan</a>
         <a href="{{ route('owner.log_aktivitas') }}" class="{{ $isActive('log-aktivitas') }}"><i class="ph ph-scroll"></i> Log Aktivitas Karyawan</a>
         <a href="{{ route('owner.riwayat_penjualan') }}" class="{{ $isActive('riwayat-penjualan') }}"><i class="ph ph-receipt"></i> Riwayat Penjualan</a>
         <a href="{{ route('owner.profil') }}" class="{{ $isActive(['profil', 'atur-profil']) }}"><i class="ph ph-pencil-simple"></i> Atur Profil Perusahaan</a>

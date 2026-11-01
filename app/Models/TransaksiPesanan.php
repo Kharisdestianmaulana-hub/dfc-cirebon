@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Model TransaksiPesanan.
@@ -70,6 +71,41 @@ class TransaksiPesanan extends Model
         $data = json_decode((string) $this->detail_pesanan, true);
 
         return is_array($data) ? $data : [];
+    }
+
+    /**
+     * Seluruh catatan pembayaran yang pernah dibuat untuk pesanan ini.
+     */
+    public function pembayaran(): HasMany
+    {
+        return $this->hasMany(TransaksiPembayaran::class, 'order_id', 'order_id');
+    }
+
+    /**
+     * Apakah nomor HP yang dibawa pihak luar sama dengan nomor pemilik
+     * pesanan. Perbandingan memakai angka murni supaya awalan 0, +62, dan
+     * 62 tetap dikenali sebagai nomor yang sama.
+     */
+    public function cocokDenganNomor(string $nomorDiklaim): bool
+    {
+        $pemilik = self::angkaNomor((string) $this->no_hp);
+        $pendatang = self::angkaNomor($nomorDiklaim);
+
+        return $pemilik !== '' && $pendatang !== '' && hash_equals($pemilik, $pendatang);
+    }
+
+    /**
+     * Kembalikan nomor dalam bentuk angka murni tanpa awalan negara.
+     */
+    private static function angkaNomor(string $nomor): string
+    {
+        $angka = preg_replace('/\D+/', '', $nomor) ?? '';
+
+        if (str_starts_with($angka, '62')) {
+            $angka = substr($angka, 2);
+        }
+
+        return ltrim($angka, '0');
     }
 
     /**
