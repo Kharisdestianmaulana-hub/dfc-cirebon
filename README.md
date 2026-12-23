@@ -942,5 +942,3 @@ sebagai contoh demo pernah menjadi kata sandi produksi sungguhan.
 
 Jangan memakai `--force`. Kalau remote sudah bergerak, ulangi langkah 1 supaya
 induk komitnya mengikuti.
-
-hafif
