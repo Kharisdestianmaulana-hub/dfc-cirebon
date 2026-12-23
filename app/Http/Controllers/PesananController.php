@@ -7,6 +7,7 @@ use App\Models\Lokasi;
 use App\Models\Menu;
 use App\Models\PengaturanToko;
 use App\Models\StokOutlet;
+use App\Models\TransaksiPembayaran;
 use App\Models\TransaksiPesanan;
 use App\Services\LayananNotifikasi;
 use App\Services\LayananPembayaran;
@@ -84,6 +85,7 @@ class PesananController extends Controller
             'cart' => json_decode($cartJson, true) ?: [],
             'outletNama' => (string) $request->input('outlet_name', ''),
             'outletTelepon' => (string) $request->input('outlet_phone', ''),
+            'midtransSiap' => LayananPembayaran::midtransSiap(),
         ]);
     }
 
@@ -233,13 +235,13 @@ class PesananController extends Controller
         // terpasang, isinya tersimpan sebagai tautan kirim di panel.
         $this->notifikasi->pesananBaru($pesanan);
 
-        // Metode Midtrans: serahkan ke halaman gerbang bayar bila tersedia.
+        // Metode Midtrans: arahkan ke halaman Snap agar konsumen bisa memilih
+        // metode pembayaran yang aktif dan membuka ulang transaksi yang sama.
         if ($dataValid['payment'] === 'Midtrans') {
-            $gerbang = $this->pembayaran->tautanMidtrans($pesanan);
-
-            if (($gerbang['url'] ?? '') !== '') {
-                return redirect()->away($gerbang['url']);
-            }
+            return redirect()->route('pesanan.midtrans', [
+                'orderId' => $pesanan->order_id,
+                'phone_key' => $dataValid['cust_phone'],
+            ]);
         }
 
         // Arahkan ke halaman pembayaran QRIS atau pelacakan sesuai metode.
@@ -274,6 +276,47 @@ class PesananController extends Controller
         } while (TransaksiPesanan::query()->where('order_id', $orderId)->exists());
 
         return $orderId;
+    }
+
+    /**
+     * Halaman pembayaran Midtrans Snap.
+     *
+     * Snap Token diambil dari catatan pembayaran yang tersimpan bila masih
+     * menunggu pembayaran, sehingga transaksi yang sama dapat dibuka kembali.
+     */
+    public function midtrans(string $orderId, Request $request)
+    {
+        $pesanan = TransaksiPesanan::query()->where('order_id', $orderId)->first();
+
+        if (! $pesanan) {
+            abort(404, 'Pesanan tidak ditemukan.');
+        }
+
+        $nomorDibawa = (string) $request->query('phone_key', '');
+
+        if (! $pesanan->cocokDenganNomor($nomorDibawa)) {
+            abort(403, 'Nomor HP tidak cocok dengan pesanan ini.');
+        }
+
+        $catatanBayar = $this->pembayaran->catat($pesanan, 'midtrans', 'Midtrans');
+        $gerbang = null;
+
+        if ($catatanBayar->status !== TransaksiPembayaran::LUNAS) {
+            $gerbang = $this->pembayaran->tautanMidtrans($pesanan);
+            $catatanBayar->refresh();
+        }
+
+        return view('publik.pesanan.midtrans', [
+            'judul' => 'Pembayaran Midtrans - '.$orderId,
+            'pesanan' => $pesanan,
+            'pembayaran' => $catatanBayar,
+            'snapToken' => (string) ($gerbang['token'] ?? $catatanBayar->snap_token ?? ''),
+            'snapRedirectUrl' => (string) ($gerbang['url'] ?? $catatanBayar->snap_redirect_url ?? ''),
+            'snapJsUrl' => LayananPembayaran::urlSnapJs(),
+            'clientKey' => (string) config('dfc.midtrans.client_key'),
+            'isSandbox' => (bool) config('dfc.midtrans.sandbox'),
+            'phoneKey' => $nomorDibawa,
+        ]);
     }
 
     /**

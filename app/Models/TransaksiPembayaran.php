@@ -40,6 +40,8 @@ class TransaksiPembayaran extends Model
         'status',
         'jumlah',
         'referensi',
+        'snap_token',
+        'snap_redirect_url',
         'muatan',
         'waktu_diklaim',
         'waktu_verifikasi',

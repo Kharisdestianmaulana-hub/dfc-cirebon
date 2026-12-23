@@ -73,7 +73,7 @@ TransaksiPesanan::query()->whereIn('nama_pemesan', $namaBarang)->delete();
 NotifikasiKeluar::query()->where('judul', 'Rekap harian '.$tanggalLama)->delete();
 Cache::flush();
 
-$kunciWebhookLama = (string) config('dfc.midtrans.verification_key');
+$kunciClientLama = (string) config('dfc.midtrans.client_key');
 $kunciServerLama = (string) config('dfc.midtrans.server_key');
 
 /**
@@ -194,7 +194,7 @@ $siapSebelum = LayananPembayaran::midtransSiap();
 
 config([
     'dfc.midtrans.server_key' => 'SB-Midtrans-server-ujicoba',
-    'dfc.midtrans.verification_key' => 'kunci-uji-webhook',
+    'dfc.midtrans.client_key' => 'SB-Midtrans-client-ujicoba',
 ]);
 
 $siapSesudah = LayananPembayaran::midtransSiap();
@@ -204,7 +204,7 @@ periksa('Gerbang dibuka hanya bila kedua kunci terisi',
     ! $siapSebelum && $siapSesudah && ! LayananPembayaran::midtransSiap(),
     'sebelum: '.var_export($siapSebelum, true).' | sesudah: '.var_export($siapSesudah, true));
 
-config(['dfc.midtrans.server_key' => $kunciServerLama]);
+config(['dfc.midtrans.server_key' => $kunciServerLama, 'dfc.midtrans.client_key' => $kunciClientLama]);
 
 // ---------------------------------------------------------------------
 // 3. PENGAKUAN BAYAR KONSUMEN
@@ -330,10 +330,10 @@ serangan(
     'setiap muatan webhook wajib membawa tanda tangan SHA-512 yang hanya bisa disusun pemegang kunci webhook dan dibandingkan dengan hash_equals'
 );
 
-config(['dfc.midtrans.verification_key' => 'kunci-uji-webhook']);
+config(['dfc.midtrans.server_key' => 'kunci-uji-server']);
 
-$tandaSah = static function (string $nomor, string $status, string $transaksi, string $nilai): string {
-    return hash('sha512', implode('|', [$nomor, $status, $transaksi, $nilai]));
+$tandaSah = static function (string $nomor, string $status, string $nilai): string {
+    return hash('sha512', $nomor.$status.$nilai.'kunci-uji-server');
 };
 
 $muatanSettlement = [
@@ -367,14 +367,14 @@ $webhookAsing = kirimJson('/webhook/pembayaran', [
     'status_code' => '200',
     'transaction_id' => 'TXN-UJI-2',
     'gross_amount' => '99000.00',
-] + ['signature_key' => $tandaSah('PESANAN-YANG-TIDAK-ADA', '200', 'TXN-UJI-2', '99000.00')]);
+] + ['signature_key' => $tandaSah('PESANAN-YANG-TIDAK-ADA', '200', '99000.00')]);
 
 periksa('Nomor pesanan asing ditolak walau tanda tangannya benar', $webhookAsing['kode'] === 422,
     'status '.$webhookAsing['kode'].' | '.substr($webhookAsing['isi'], 0, 80));
 periksa('Pembayaran palsu untuk nomor asing tidak tercipta',
     ! TransaksiPembayaran::query()->where('order_id', 'PESANAN-YANG-TIDAK-ADA')->exists());
 
-$webhookSah = kirimJson('/webhook/pembayaran', $muatanSettlement + ['signature_key' => $tandaSah('UJI-BAYAR-CIPTO', '200', 'TXN-UJI-1', '25000.00')]);
+$webhookSah = kirimJson('/webhook/pembayaran', $muatanSettlement + ['signature_key' => $tandaSah('UJI-BAYAR-CIPTO', '200', '25000.00')]);
 $pembayaranB = TransaksiPembayaran::query()->where('order_id', 'UJI-BAYAR-CIPTO')->first();
 
 periksa('Tanda tangan yang sah diterima gerbang', $webhookSah['kode'] === 200,
@@ -407,7 +407,7 @@ periksa('Pengecualian CSRF hanya untuk perute webhook', $kodeTanpaToken === 419,
 periksa('Daftar pengecualian CSRF hanya berisi perute webhook',
     substr_count((string) file_get_contents(dirname(__DIR__, 2).'/bootstrap/app.php'), "'webhook/pembayaran',") === 1);
 
-config(['dfc.midtrans.verification_key' => $kunciWebhookLama]);
+config(['dfc.midtrans.server_key' => $kunciServerLama, 'dfc.midtrans.client_key' => $kunciClientLama]);
 
 // ---------------------------------------------------------------------
 // 6. REKONSILIASI UANG
@@ -526,7 +526,7 @@ StokOutlet::query()
     ->where('kode_outlet', 'sutawinangun')
     ->update(['stok' => $stokAwal]);
 
-config(['dfc.midtrans.verification_key' => $kunciWebhookLama, 'dfc.midtrans.server_key' => $kunciServerLama]);
+config(['dfc.midtrans.client_key' => $kunciClientLama, 'dfc.midtrans.server_key' => $kunciServerLama]);
 
 $sisaPesanan = TransaksiPesanan::query()->whereIn('nama_pemesan', $namaBarang)->count()
     + TransaksiPesanan::query()->whereIn('order_id', $nomorUji)->count();
@@ -543,7 +543,8 @@ periksa('Nomor WhatsApp pedagang kembali seperti semula',
 periksa('Stok outlet kembali seperti semula',
     (int) StokOutlet::query()->where('menu_id', $menuUji->id)->where('kode_outlet', 'sutawinangun')->value('stok') === $stokAwal);
 periksa('Kunci Midtrans tidak tertinggal di konfigurasi sesi uji',
-    trim((string) config('dfc.midtrans.verification_key')) === $kunciWebhookLama);
+    trim((string) config('dfc.midtrans.server_key')) === $kunciServerLama
+        && trim((string) config('dfc.midtrans.client_key')) === $kunciClientLama);
 
 $akunOwnerUji->delete();
 periksa('Akun owner sementara dibersihkan', ! AkunOwner::query()->where('username', 'ujibayar')->exists());

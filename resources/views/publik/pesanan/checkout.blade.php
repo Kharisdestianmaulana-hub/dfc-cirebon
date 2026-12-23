@@ -21,7 +21,7 @@
         .form-group { margin-bottom: 15px; }
         .form-group label { display: block; margin-bottom: 5px; font-weight: 600; font-size: 13px; }
         .form-group input { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 14px; }
-        .payment-option { display: flex; gap: 15px; }
+        .payment-option { display: flex; gap: 15px; flex-wrap: wrap; }
         .radio-label { flex: 1; border: 1px solid #ddd; padding: 15px; border-radius: 8px; cursor: pointer; text-align: center; transition: 0.2s; background: #fff; }
         .radio-label:hover { border-color: #fd020f; }
         input[type="radio"]:checked + .radio-label { background: #ffebee; border-color: #fd020f; color: #fd020f; font-weight: bold; }
@@ -93,6 +93,12 @@
                         <label for="pay-qris" class="radio-label">
                             <i class="fas fa-qrcode"></i><br>QRIS
                         </label>
+                        @if (! empty($midtransSiap))
+                        <input type="radio" name="payment" id="pay-midtrans" value="Midtrans">
+                        <label for="pay-midtrans" class="radio-label">
+                            <i class="fas fa-credit-card"></i><br>Bayar Online (Midtrans)
+                        </label>
+                        @endif
                     </div>
                 </div>
                 <button type="submit" name="proses_pesanan" class="btn-confirm">

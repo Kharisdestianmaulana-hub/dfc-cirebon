@@ -61,6 +61,8 @@ Route::prefix('pesanan')->name('pesanan.')->group(function () {
     Route::post('/proses-checkout', [PesananController::class, 'prosesCheckout'])->name('proses_checkout');
     // Halaman pembayaran QRIS.
     Route::get('/qris/{orderId}', [PesananController::class, 'qris'])->name('qris');
+    // Halaman pembayaran online Midtrans Snap.
+    Route::get('/midtrans/{orderId}', [PesananController::class, 'midtrans'])->name('midtrans');
     // Konsumen menyatakan transfer QRIS-nya sudah dikirim.
     Route::post('/konfirmasi-bayar/{orderId}', [PembayaranController::class, 'klaim'])
         ->middleware('throttle:dfc-publik')->name('konfirmasi_bayar');

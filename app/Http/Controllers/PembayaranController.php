@@ -142,7 +142,7 @@ class PembayaranController extends Controller
             ->where('order_id', (string) $request->input('order_id', ''))
             ->first();
 
-        if ($pesanan !== null && $hasil['status'] === TransaksiPembayaran::LUNAS) {
+        if ($pesanan !== null && $hasil['status'] === TransaksiPembayaran::LUNAS && ($hasil['diubah'] ?? false)) {
             $this->notifikasi->pembayaranLunas($pesanan);
         }
 

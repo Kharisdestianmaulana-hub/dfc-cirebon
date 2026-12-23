@@ -132,6 +132,33 @@
             </div>
         </div>
 
+        @if (! empty($catatanPembayaran))
+            @php
+                $statusBayar = (string) $catatanPembayaran->status;
+                $warnaBayar = match ($statusBayar) {
+                    'Lunas' => '#e8f5e9;color:#2e7d32',
+                    'Perlu Diperiksa' => '#fff3e0;color:#e65100',
+                    'Gagal', 'Refund' => '#fdecea;color:#b71c1c',
+                    default => '#eceff1;color:#455a64',
+                };
+            @endphp
+            <div style="margin: 15px 0 20px; padding: 14px; border-radius: 10px; background: #fafafa; border: 1px solid #eee; text-align: center;">
+                <div style="font-size: 12px; color: #666; margin-bottom: 6px;">
+                    Metode: <b>{{ $pesanan->metode_bayar }}</b> &middot; Total: <b>Rp{{ number_format((float) $pesanan->total_bayar, 0, ',', '.') }}</b>
+                </div>
+                <span style="display:inline-block; padding: 5px 12px; border-radius: 6px; font-size: 12px; font-weight: bold; background:{{ $warnaBayar }};">
+                    Status Pembayaran: {{ $statusBayar }}
+                </span>
+
+                @if ($pesanan->metode_bayar === 'Midtrans' && $statusBayar === 'Menunggu')
+                    <a href="{{ route('pesanan.midtrans', ['orderId' => $orderId, 'phone_key' => $phoneKey]) }}"
+                       style="display: block; margin-top: 12px; background: #fd020f; color: white; padding: 12px; border-radius: 8px; font-weight: bold; text-decoration: none; font-size: 14px;">
+                        <i class="fas fa-credit-card"></i> Bayar Sekarang
+                    </a>
+                @endif
+            </div>
+        @endif
+
         <a href="https://wa.me/{{ config('dfc.wa_admin') }}?text=Halo%20Admin,%20saya%20mau%20tanya%20pesanan%20dengan%20ID%20{{ urlencode($orderId) }}" target="_blank" class="btn-wa">
             <i class="fab fa-whatsapp"></i> Chat Admin Outlet
         </a>

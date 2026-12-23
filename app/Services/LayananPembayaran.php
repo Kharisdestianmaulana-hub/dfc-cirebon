@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\LogAktivitas;
 use App\Models\TransaksiPembayaran;
 use App\Models\TransaksiPesanan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Throwable;
 
@@ -35,26 +36,38 @@ class LayananPembayaran
         'authorize' => TransaksiPembayaran::PERLU_DIPERIKSA,
         'cancel' => TransaksiPembayaran::REFUND,
         'refund' => TransaksiPembayaran::REFUND,
+        'partial_refund' => TransaksiPembayaran::REFUND,
         'failed' => TransaksiPembayaran::GAGAL,
         'deny' => TransaksiPembayaran::GAGAL,
         'expire' => TransaksiPembayaran::GAGAL,
     ];
 
     /**
-     * Apakah kunci Midtrans tersedia pada lingkungan ini.
+     * Apakah kunci Midtrans (Server Key & Client Key) tersedia.
      */
     public static function midtransSiap(): bool
     {
         return trim((string) config('dfc.midtrans.server_key')) !== ''
-            && trim((string) config('dfc.midtrans.verification_key')) !== '';
+            && trim((string) config('dfc.midtrans.client_key')) !== '';
+    }
+
+    /**
+     * Alamat skrip Snap JS sesuai mode Sandbox atau Production.
+     */
+    public static function urlSnapJs(): string
+    {
+        return config('dfc.midtrans.sandbox')
+            ? 'https://app.sandbox.midtrans.com/snap/snap.js'
+            : 'https://app.midtrans.com/snap/snap.js';
     }
 
     /**
      * Siapkan kanal Midtrans untuk sebuah pesanan.
      *
-     * Mengembalikan null bila kunci tidak dipasang atau peladen Midtrans tidak
-     * bisa dijangkau. Pemanggil wajib punya jalan fallback, karena aplikasi
-     * ini harus tetap bisa dipakai tanpa gerbang pembayaran apa pun.
+     * Bila pesanan sudah memiliki Snap Token yang masih menunggu pembayaran,
+     * token lama dikembalikan agar tidak menciptakan transaksi ganda di
+     * Midtrans. Mengembalikan null bila kunci belum dipasang atau peladen
+     * Midtrans tidak bisa dijangkau.
      *
      * @return array{token: string, url: string}|null
      */
@@ -64,33 +77,91 @@ class LayananPembayaran
             return null;
         }
 
+        $pembayaran = $this->catat($pesanan, 'midtrans', 'Midtrans');
+
+        if ($pembayaran->status === TransaksiPembayaran::LUNAS) {
+            return null;
+        }
+
+        if (
+            $pembayaran->status === TransaksiPembayaran::MENUNGGU
+            && trim((string) $pembayaran->snap_token) !== ''
+        ) {
+            return [
+                'token' => (string) $pembayaran->snap_token,
+                'url' => (string) ($pembayaran->snap_redirect_url ?? ''),
+            ];
+        }
+
+        $totalTagihan = (int) round((float) $pesanan->total_bayar);
+
+        if ($totalTagihan <= 0) {
+            return null;
+        }
+
+        $daftarItem = [];
+        $jumlahItem = 0;
+
+        foreach ($pesanan->items as $baris) {
+            $hargaSatuan = (int) round((float) ($baris['harga'] ?? 0));
+            $kuantitas = (int) ($baris['qty'] ?? $baris['jumlah'] ?? 0);
+
+            if ($hargaSatuan <= 0 || $kuantitas <= 0) {
+                continue;
+            }
+
+            $daftarItem[] = [
+                'id' => substr((string) ($baris['id'] ?? 'item'), 0, 50),
+                'price' => $hargaSatuan,
+                'quantity' => $kuantitas,
+                'name' => substr((string) ($baris['nama'] ?? 'Menu DFC'), 0, 50),
+            ];
+
+            $jumlahItem += $hargaSatuan * $kuantitas;
+        }
+
+        $muatanSnap = [
+            'transaction_details' => [
+                'order_id' => $pesanan->order_id,
+                'gross_amount' => $totalTagihan,
+            ],
+            'customer_details' => [
+                'first_name' => substr((string) $pesanan->nama_pemesan, 0, 50),
+                'phone' => (string) $pesanan->no_hp,
+            ],
+        ];
+
+        // Midtrans mewajibkan jumlah seluruh item_details sama persis dengan
+        // gross_amount. Bila data rincian lama tidak pas, kirim gross_amount saja.
+        if ($daftarItem !== [] && $jumlahItem === $totalTagihan) {
+            $muatanSnap['item_details'] = $daftarItem;
+        }
+
         try {
             $jawaban = Http::asJson()
                 ->withBasicAuth((string) config('dfc.midtrans.server_key'), '')
                 ->timeout(15)
-                ->post($this->urlSnap(), [
-                    'transaction_details' => [
-                        'order_id' => $pesanan->order_id,
-                        'gross_amount' => (int) round((float) $pesanan->total_bayar),
-                    ],
-                    'customer_details' => [
-                        'first_name' => $pesanan->nama_pemesan,
-                        'phone' => $pesanan->no_hp,
-                    ],
-                    'enabled_payments' => ['qris', 'gopay', 'shopeepay', 'bank_transfer'],
-                ]);
+                ->post($this->urlSnap(), $muatanSnap);
 
             if (! $jawaban->successful()) {
                 return null;
             }
 
             $token = (string) $jawaban->json('token');
+            $urlRedirect = (string) $jawaban->json('redirect_url');
 
             if ($token === '') {
                 return null;
             }
 
-            return ['token' => $token, 'url' => (string) $jawaban->json('redirect_url')];
+            $pembayaran->update([
+                'kanal' => 'midtrans',
+                'metode' => 'Midtrans',
+                'snap_token' => $token,
+                'snap_redirect_url' => $urlRedirect,
+            ]);
+
+            return ['token' => $token, 'url' => $urlRedirect];
         } catch (Throwable) {
             return null;
         }
@@ -99,17 +170,19 @@ class LayananPembayaran
     /**
      * Periksa keaslian muatan webhook Midtrans lalu catat hasilnya.
      *
-     * Tanda tangan dihitung dari order_id, status_code, transaction_id, dan
-     * gross_amount memakai kunci webhook. Tanpa kecocokan tanda tangan, muatan
-     * dianggap kiriman pihak luar dan ditolak walau isinya kelihatan benar.
+     * Tanda tangan mengikuti spesifikasi resmi Midtrans:
+     * SHA512(order_id + status_code + gross_amount + ServerKey).
+     * Seluruh pembacaan dan pembaruan catatan dijalankan dalam transaksi
+     * basis data dengan kunci baris agar notifikasi ulang tidak menyebabkan
+     * pemrosesan ganda.
      *
      * @param  array<string, mixed>  $muatan
-     * @return array{diterima: bool, alasan: string, status: string}
+     * @return array{diterima: bool, diubah: bool, alasan: string, status: string}
      */
     public function terimaWebhook(array $muatan): array
     {
         $nomor = trim((string) ($muatan['order_id'] ?? ''));
-        $statusMentah = strtolower((string) ($muatan['transaction_status'] ?? ''));
+        $statusMentah = strtolower(trim((string) ($muatan['transaction_status'] ?? '')));
 
         if ($nomor === '' || $statusMentah === '') {
             return $this->tolakWebhook('Muatan tidak membawa nomor pesanan atau status transaksi.');
@@ -125,34 +198,97 @@ class LayananPembayaran
             return $this->tolakWebhook('Tanda tangan webhook tidak cocok.', $nomor);
         }
 
-        $statusBaru = self::PETA_STATUS[$statusMentah] ?? TransaksiPembayaran::MENUNGGU;
-        $pembayaran = $this->catat($pesanan, 'midtrans', 'Midtrans');
+        $nilaiMuatan = (string) ($muatan['gross_amount'] ?? '');
 
-        // Tanda tangan yang sah membuktikan uangnya memang datang dari
-        // gerbang ini, jadi kanal lama ikut diluruskan walau sebelumnya
-        // sempat tercatat sebagai pembayaran manual.
-        $pembayaran->update([
-            'kanal' => 'midtrans',
-            'metode' => 'Midtrans',
-            'status' => $statusBaru,
-            'referensi' => (string) ($muatan['transaction_id'] ?? ''),
-            'muatan' => json_encode($this->bersihkanMuatan($muatan), JSON_UNESCAPED_UNICODE),
-            'waktu_verifikasi' => $statusBaru === TransaksiPembayaran::LUNAS ? now() : $pembayaran->waktu_verifikasi,
-            'verifikasi_oleh' => 'webhook-midtrans',
-        ]);
+        if (! is_numeric($nilaiMuatan) || abs((float) $nilaiMuatan - (float) $pesanan->total_bayar) > 0.01) {
+            return $this->tolakWebhook('Nominal pembayaran tidak sesuai dengan tagihan pesanan.', $nomor);
+        }
 
-        LogAktivitas::catat(
-            'sistem',
-            'Pembayaran Webhook',
-            'Pesanan '.$nomor.' status pembayaran '.$statusMentah.' menjadi '.$statusBaru.'.',
-            'publik',
-        );
+        $statusFraud = strtolower(trim((string) ($muatan['fraud_status'] ?? '')));
+        $statusBaru = $this->petakanStatus($statusMentah, $statusFraud);
+        $referensi = (string) ($muatan['transaction_id'] ?? '');
+        $metodeTercatat = trim((string) ($muatan['payment_type'] ?? ''));
 
-        return [
-            'diterima' => true,
-            'alasan' => 'Status pembayaran dicatat.',
-            'status' => $statusBaru,
-        ];
+        return DB::transaction(function () use ($pesanan, $nomor, $statusMentah, $statusBaru, $referensi, $metodeTercatat, $muatan): array {
+            $pembayaran = TransaksiPembayaran::query()
+                ->where('order_id', $pesanan->order_id)
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->first();
+
+            if ($pembayaran === null) {
+                $pembayaran = TransaksiPembayaran::query()->create([
+                    'order_id' => $pesanan->order_id,
+                    'kanal' => 'midtrans',
+                    'metode' => $metodeTercatat !== '' ? substr($metodeTercatat, 0, 20) : 'Midtrans',
+                    'status' => TransaksiPembayaran::MENUNGGU,
+                    'jumlah' => (float) $pesanan->total_bayar,
+                ]);
+            }
+
+            // Notifikasi duplikat dengan status dan referensi yang sama tidak
+            // diproses ulang agar tidak menggandakan log maupun notifikasi WA.
+            if (
+                $pembayaran->status === $statusBaru
+                && $referensi !== ''
+                && (string) $pembayaran->referensi === $referensi
+            ) {
+                return [
+                    'diterima' => true,
+                    'diubah' => false,
+                    'alasan' => 'Notifikasi duplikat diabaikan.',
+                    'status' => $pembayaran->status,
+                ];
+            }
+
+            // Pesanan yang sudah Lunas tidak boleh diturunkan kembali ke status
+            // menunggu/gagal akibat notifikasi lama datang terlambat. Refund
+            // tetap diperbolehkan karena merupakan perubahan pasca-lunas.
+            if (
+                $pembayaran->status === TransaksiPembayaran::LUNAS
+                && in_array($statusBaru, [
+                    TransaksiPembayaran::MENUNGGU,
+                    TransaksiPembayaran::PERLU_DIPERIKSA,
+                    TransaksiPembayaran::GAGAL,
+                ], true)
+            ) {
+                return [
+                    'diterima' => true,
+                    'diubah' => false,
+                    'alasan' => 'Status Lunas dipertahankan terhadap notifikasi sebelumnya.',
+                    'status' => $pembayaran->status,
+                ];
+            }
+
+            $statusLama = $pembayaran->status;
+
+            // Tanda tangan yang sah membuktikan uangnya memang datang dari
+            // gerbang ini, jadi kanal lama ikut diluruskan walau sebelumnya
+            // sempat tercatat sebagai pembayaran manual.
+            $pembayaran->update([
+                'kanal' => 'midtrans',
+                'metode' => $metodeTercatat !== '' ? substr($metodeTercatat, 0, 20) : 'Midtrans',
+                'status' => $statusBaru,
+                'referensi' => $referensi,
+                'muatan' => json_encode($this->bersihkanMuatan($muatan), JSON_UNESCAPED_UNICODE),
+                'waktu_verifikasi' => $statusBaru === TransaksiPembayaran::LUNAS ? now() : $pembayaran->waktu_verifikasi,
+                'verifikasi_oleh' => 'webhook-midtrans',
+            ]);
+
+            LogAktivitas::catat(
+                'sistem',
+                'Pembayaran Webhook',
+                'Pesanan '.$nomor.' status pembayaran '.$statusMentah.' menjadi '.$statusBaru.'.',
+                'publik',
+            );
+
+            return [
+                'diterima' => true,
+                'diubah' => $statusLama !== $statusBaru,
+                'alasan' => 'Status pembayaran dicatat.',
+                'status' => $statusBaru,
+            ];
+        });
     }
 
     /**
@@ -287,24 +423,41 @@ class LayananPembayaran
     }
 
     /**
-     * Hitung dan bandingkan tanda tangan webhook.
+     * Petakan status transaksi Midtrans termasuk fraud_status untuk capture.
+     */
+    private function petakanStatus(string $statusMentah, string $statusFraud): string
+    {
+        if ($statusMentah === 'capture') {
+            return match ($statusFraud) {
+                'challenge' => TransaksiPembayaran::PERLU_DIPERIKSA,
+                'deny' => TransaksiPembayaran::GAGAL,
+                default => TransaksiPembayaran::LUNAS,
+            };
+        }
+
+        return self::PETA_STATUS[$statusMentah] ?? TransaksiPembayaran::MENUNGGU;
+    }
+
+    /**
+     * Hitung dan bandingkan tanda tangan webhook sesuai rumus resmi Midtrans:
+     * SHA512(order_id + status_code + gross_amount + ServerKey).
      *
      * @param  array<string, mixed>  $muatan
      */
     private function tandaTanganCocok(array $muatan): bool
     {
-        $kunci = trim((string) config('dfc.midtrans.verification_key'));
+        $kunciServer = trim((string) config('dfc.midtrans.server_key'));
 
-        if ($kunci === '') {
+        if ($kunciServer === '') {
             return false;
         }
 
-        $hitung = hash('sha512', implode('|', [
-            (string) ($muatan['order_id'] ?? ''),
-            (string) ($muatan['status_code'] ?? ''),
-            (string) ($muatan['transaction_id'] ?? ''),
-            (string) ($muatan['gross_amount'] ?? ''),
-        ]));
+        $hitung = hash('sha512',
+            (string) ($muatan['order_id'] ?? '')
+            .(string) ($muatan['status_code'] ?? '')
+            .(string) ($muatan['gross_amount'] ?? '')
+            .$kunciServer
+        );
 
         return hash_equals($hitung, strtolower((string) ($muatan['signature_key'] ?? '')));
     }
@@ -323,8 +476,7 @@ class LayananPembayaran
     }
 
     /**
-     * @param  array<string, mixed>  $muatan
-     * @return array{diterima: bool, alasan: string, status: string}
+     * @return array{diterima: bool, diubah: bool, alasan: string, status: string}
      */
     private function tolakWebhook(string $alasan, string $nomor = ''): array
     {
@@ -335,7 +487,7 @@ class LayananPembayaran
             'publik',
         );
 
-        return ['diterima' => false, 'alasan' => $alasan, 'status' => ''];
+        return ['diterima' => false, 'diubah' => false, 'alasan' => $alasan, 'status' => ''];
     }
 
     private function urlSnap(): string

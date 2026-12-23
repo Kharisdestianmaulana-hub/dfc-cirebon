@@ -90,9 +90,14 @@ class TrackingController extends Controller
             ->where('is_read', false)
             ->update(['is_read' => true]);
 
+        $catatanPembayaran = $pesanan->pembayaran()
+            ->orderByDesc('id')
+            ->first();
+
         return view('publik.tracking.detail', [
             'judul' => 'Lacak Pesanan - DFC',
             'pesanan' => $pesanan,
+            'catatanPembayaran' => $catatanPembayaran,
             'orderId' => $orderId,
             'source' => (string) $request->input('source', ''),
             'phoneKey' => (string) $request->input('phone_key', ''),
@@ -125,8 +130,13 @@ class TrackingController extends Controller
             ->where('id', '>', (int) $request->query('pesan', 0))
             ->count();
 
+        $pembayaranTerbaru = $pesanan->pembayaran()
+            ->orderByDesc('id')
+            ->first();
+
         return response()->json([
             'status' => $pesanan->status_pesanan,
+            'status_pembayaran' => (string) ($pembayaranTerbaru->status ?? 'Menunggu'),
             'lunas' => $pesanan->pembayaran()
                 ->where('status', TransaksiPembayaran::LUNAS)
                 ->exists(),

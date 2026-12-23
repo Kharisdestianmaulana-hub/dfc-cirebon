@@ -55,11 +55,12 @@ class TambahPenandaKeamanan
         // laporan mengumpulkan pelanggarannya tanpa mengganggu pengguna.
         $respons->headers->set('Content-Security-Policy-Report-Only', implode(' ', [
             "default-src 'self';",
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://www.googletagmanager.com;",
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://www.googletagmanager.com https://app.sandbox.midtrans.com https://app.midtrans.com;",
             "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.googleapis.com;",
             "font-src 'self' data: https://cdnjs.cloudflare.com https://fonts.gstatic.com;",
             "img-src 'self' data: blob: https://tile.openstreetmap.org https://upload.wikimedia.org https://via.placeholder.com;",
-            "connect-src 'self' https://cdn.jsdelivr.net https://unpkg.com;",
+            "connect-src 'self' https://cdn.jsdelivr.net https://unpkg.com https://app.sandbox.midtrans.com https://app.midtrans.com https://api.sandbox.midtrans.com https://api.midtrans.com;",
+            "frame-src 'self' https://app.sandbox.midtrans.com https://app.midtrans.com;",
             "frame-ancestors 'self';",
             "base-uri 'self';",
             "form-action 'self';",
